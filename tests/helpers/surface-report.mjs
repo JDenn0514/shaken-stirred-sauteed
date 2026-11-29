@@ -9,8 +9,12 @@ import { spawnSync } from "node:child_process";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "surface-report.mjs");
 
+// Without the GIT_* settings a git hook runs with (GIT_DIR, GIT_INDEX_FILE…):
+// with them, git would work on the repo being pushed, not the throwaway one.
+export const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+
 const git = (dir, ...args) => {
-  const run = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  const run = spawnSync("git", args, { cwd: dir, encoding: "utf8", env: cleanEnv() });
   if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr}`);
 };
 const write = (dir, files) => {
@@ -34,7 +38,7 @@ export function surfaceReport({ base, head }) {
     write(dir, head);
     git(dir, "add", "-A");
     git(dir, "commit", "-q", "--no-verify", "-m", "release");
-    const run = spawnSync(process.execPath, [SCRIPT, "main"], { cwd: dir, encoding: "utf8" });
+    const run = spawnSync(process.execPath, [SCRIPT, "main"], { cwd: dir, encoding: "utf8", env: cleanEnv() });
     if (run.status !== 0) throw new Error(run.stderr);
     return run.stdout;
   } finally {

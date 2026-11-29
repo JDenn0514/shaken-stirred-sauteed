@@ -4,7 +4,7 @@
 // serves the whole repo except what .assetsignore lists (ADR 0006).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkFiles } from "../helpers/check-files.mjs";
+import { checkFiles, cleanEnv } from "../helpers/check-files.mjs";
 
 // What the site serves, and the tools it doesn't.
 const SITE = {
@@ -76,4 +76,25 @@ test("before a commit, only refuses what's being committed", () => {
   assert.ok(run.ok, run.output);
   const bad = checkFiles({ committed: SITE, staged: { ".env": "x" }, assetsignore: `${IGNORE}.env\n`, mode: "staged" });
   assert.ok(!bad.ok, bad.output);
+});
+
+// A git hook (pre-push runs these tests) sets GIT_DIR to the repo being
+// pushed; the throwaway repo must not write to it.
+test("leaves the repo running the tests alone, even inside a git hook", async () => {
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const outer = mkdtempSync(join(tmpdir(), "sss-outer-"));
+  const saved = process.env.GIT_DIR;
+  try {
+    spawnSync("git", ["init", "-q", outer], { env: cleanEnv() });
+    process.env.GIT_DIR = join(outer, ".git");
+    const run = checkFiles({ committed: SITE, assetsignore: IGNORE });
+    assert.ok(run.ok, run.output);
+    assert.doesNotMatch(readFileSync(join(outer, ".git", "config"), "utf8"), /test@example\.com|bare = true/);
+  } finally {
+    if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved;
+    rmSync(outer, { recursive: true, force: true });
+  }
 });

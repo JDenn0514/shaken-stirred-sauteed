@@ -9,8 +9,12 @@ import { spawnSync } from "node:child_process";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCRIPT = join(REPO, "scripts", "check-files.mjs");
 
+// Without the GIT_* settings a git hook runs with (GIT_DIR, GIT_INDEX_FILE…):
+// with them, git would work on the repo being pushed, not the throwaway one.
+export const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
+
 const git = (dir, ...args) => {
-  const run = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  const run = spawnSync("git", args, { cwd: dir, encoding: "utf8", env: cleanEnv() });
   if (run.status !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr}`);
 };
 
@@ -40,7 +44,7 @@ export function checkFiles({ committed = {}, staged = {}, assetsignore = "", mod
     write(dir, staged);
     if (Object.keys(staged).length) git(dir, "add", "-A");
     const args = mode === "staged" ? [SCRIPT, "--staged"] : [SCRIPT];
-    const run = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8" });
+    const run = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", env: cleanEnv() });
     return { ok: run.status === 0, output: run.stdout + run.stderr };
   } finally {
     rmSync(dir, { recursive: true, force: true });
