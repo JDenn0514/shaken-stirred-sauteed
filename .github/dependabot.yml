@@ -1,12 +1,15 @@
 # Opens a pull request when the test tools (Playwright, Oxlint) or the GitHub
-# Actions that CI uses have a new version.
+# Actions that CI uses have a new version. Into develop, like other site code
+# (ADR 0006); security updates still go to main and need the "hotfix" label.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly

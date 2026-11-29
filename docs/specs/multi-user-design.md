@@ -262,7 +262,7 @@ Days are UTC, matching Cloudflare's own reset.
 
 ### Build order
 
-Each step is its own PR, merged when CI passes, and keeps the site working for visitors and the owner.
+Each step is its own PR into `feature/multi-user`, merged when CI passes. The branch is merged into `develop` once step 9 is done, and released to `main` after step 10, which happens on staging (`docs/adr/0006-features-release-through-develop-and-staging.md`). Each step still keeps the site working for visitors and the owner.
 
 1. The Worker in TypeScript, no change in behaviour.
 2. Invites and Google sign-in, with the role in "who's signed in", and the invite list (Worker only, managed by hand until step 9).
@@ -273,4 +273,4 @@ Each step is its own PR, merged when CI passes, and keeps the site working for v
 7. The lineup on my cookbook.
 8. The Account page: Download my cookbook and Delete my account.
 9. The owner's invite form on the Account page.
-10. Before the beta opens: confirm local runs and the dashboard can't reach the live database (rule 9; previews already can't, since PR #98 gave them no database, settings or secrets, checked 2026-11-20), measure CPU time on real saves, a full `security-audit` run repeated until it finds nothing new, Trail of Bits' `/insecure-defaults:audit` (settings that fail open) and `spec-to-code-compliance` against `docs/specs/multi-user-security.md`, and the README brought up to date. Their reports stay in `~/security-audit-skill/`, outside this repo.
+10. Before the beta opens, on staging and before the release PR: confirm local runs and the dashboard can't reach the live database (rule 9; previews already can't, since PR #98 gave them no database, settings or secrets, checked 2026-11-20), measure CPU time on real saves, a full `security-audit` run repeated until it finds nothing new, Trail of Bits' `/insecure-defaults:audit` (settings that fail open) and `spec-to-code-compliance` against `docs/specs/multi-user-security.md`, and the README brought up to date. Their reports stay in `~/security-audit-skill/`, outside this repo.

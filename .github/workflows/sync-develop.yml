@@ -1,0 +1,46 @@
+# Brings each push to main (recipe saves, docs, hotfixes) into develop, so
+# staging always has the current recipes (ADR 0006). When the merge has a
+# conflict, it opens a PR into develop from a copy of main (sync/main-<commit>)
+# to resolve by hand. Never from main itself: resolving a PR's conflict on
+# GitHub commits to its head branch, which would put develop on main. It never
+# forces anything.
+name: Main into develop
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: sync-develop
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Merge main into develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git ls-remote --exit-code --heads origin develop >/dev/null || { echo "No develop branch yet."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch develop
+          if git merge --no-edit origin/main; then
+            git push origin develop
+          else
+            git merge --abort
+            branch="sync/main-${GITHUB_SHA::12}"
+            git push origin "origin/main:refs/heads/$branch"
+            gh pr create --base develop --head "$branch" --title "Main into develop: resolve a conflict" \
+              --body "The automatic merge of main into develop hit a conflict. Resolve it here (on this branch, which is a copy of main), so staging gets main's latest recipes and fixes."
+            exit 1
+          fi

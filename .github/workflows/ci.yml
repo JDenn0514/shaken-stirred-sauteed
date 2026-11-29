@@ -1,11 +1,11 @@
-# Checks every pull request and every push to main. The jobs run side by side,
+# Checks every pull request and every push to main and develop (ADR 0006). The jobs run side by side,
 # so a run takes as long as the slowest one: the browser tests, which are split
 # across several machines.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
@@ -43,6 +43,9 @@ jobs:
       - name: Broken links
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check:links
+      - name: Files that mustn't be committed or put on the web
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run check:files
       - name: Validate recipes and confirm index.json is up to date
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
@@ -61,6 +64,29 @@ jobs:
       - name: Worker dependencies audited
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node scripts/check-deps.mjs
+
+  # Secrets anywhere in the repo's history, by gitleaks, which also knows
+  # generic keys and passwords. The hooks run it before each commit and push;
+  # this catches a commit made where they weren't on. A finding that isn't a
+  # secret goes in .gitleaksignore, with a comment saying why.
+  secrets:
+    name: Secrets in history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks, checked against its published checksum
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan every commit
+        run: ./gitleaks git --redact --no-banner --verbose
 
   browser:
     name: Browser tests (${{ matrix.shard }})

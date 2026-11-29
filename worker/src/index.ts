@@ -11,6 +11,7 @@
 //   GET  /api/recipe/<slug>         a recipe on main, with its file's version
 //   POST /api/save                  { slug, recipe, baseSha }: commit it to main
 //   POST /api/delete                { slug, baseSha }: take it off main
+// (both refused unless PUBLISHING is "on": staging has "off", ADR 0006)
 // Everything else under /api/ needs you to be signed in: 401 if you aren't.
 import { type Auth, forgetAuth, getAuth, isAllowed, removeUser } from "./auth.ts";
 import { fetchPage } from "./fetch-page.ts";
@@ -89,6 +90,9 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   // Saving only takes requests from the site's own pages.
   const origin = request.headers.get("Origin");
   if (saving && origin !== url.origin) return Response.json({ error: "Saving only works from this site." }, { status: 403 });
+  // Staging (ADR 0006) reads the public recipes but never changes them. Only
+  // "on" publishes, so a Worker missing the setting doesn't.
+  if (saving && env.PUBLISHING !== "on") return Response.json({ error: "Publishing is off on staging." }, { status: 403 });
 
   try {
     const change = saving ? readChange(url.pathname, await request.json().catch(() => null)) : null;

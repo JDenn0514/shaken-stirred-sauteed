@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import checks, { type IndexEntry, type Recipe } from "../../assets/recipe-checks.js";
 import vocab from "../../recipes/vocabulary.json";
 import { formatRecipe } from "../src/format.ts";
+import worker from "../src/index.ts";
 import { type Browser, SITE, browser, signIn } from "./browser.ts";
 
 const { indexEntry, patchIndex } = checks;
@@ -350,6 +351,42 @@ describe("POST /api/delete", () => {
 
   it("needs the version that was opened", async () => {
     expect((await send("/api/delete", { slug: "salsa" })).status).toBe(400);
+  });
+});
+
+// Staging (ADR 0006) runs this Worker with PUBLISHING "off": it reads the
+// public recipes but never changes main, whoever asks.
+describe("on staging, with publishing off", () => {
+  const staging = (path: string, body: unknown) => worker.fetch(new Request(new URL(path, SITE), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: SITE, Cookie: [...b.jar].map(([k, v]) => `${k}=${v}`).join("; ") },
+    body: JSON.stringify(body),
+  }), { ...env, PUBLISHING: "off" });
+
+  it("refuses to save or delete, with nothing committed", async () => {
+    const { recipe: r, sha } = await open("salsa");
+    const before = await repo();
+    for (const [path, body] of [["/api/save", { slug: "salsa", recipe: { ...r, title: "Changed" }, baseSha: sha }], ["/api/delete", { slug: "salsa", baseSha: sha }]] as const) {
+      const res = await staging(path, body);
+      expect(res.status, path).toBe(403);
+      expect((await res.json<any>()).error).toBe("Publishing is off on staging.");
+    }
+    expect((await repo()).main).toBe(before.main);
+  });
+
+  it("a Worker without the setting doesn't publish either", async () => {
+    const { recipe: r, sha } = await open("salsa");
+    const res = await worker.fetch(new Request(new URL("/api/save", SITE), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: SITE, Cookie: [...b.jar].map(([k, v]) => `${k}=${v}`).join("; ") },
+      body: JSON.stringify({ slug: "salsa", recipe: r, baseSha: sha }),
+    }), { ...env, PUBLISHING: undefined } as unknown as Env);
+    expect(res.status).toBe(403);
+  });
+
+  it("still asks who's signed in first", async () => {
+    b.jar.clear();
+    expect((await staging("/api/save", {})).status).toBe(401);
   });
 });
 

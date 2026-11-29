@@ -173,6 +173,19 @@ Two alternative styles are kept in case you change your mind: `style-guides/fiel
 
 The site is on Cloudflare's free plan, at shaken-stirred-sauteed.com. Cloudflare publishes `main` a minute or two after every push.
 
+### Branches and releases
+
+New features reach the site through `develop` and staging, so a whole feature is tried and checked for security before anyone else sees it (`docs/adr/0006-features-release-through-develop-and-staging.md`):
+
+- A feature of one PR is merged into `develop`. A bigger one is built on `feature/<name>` (its PRs merge there once CI passes), and that branch is merged into `develop` once the feature is complete.
+- `develop` is deployed to **staging**, `staging.shaken-stirred-sauteed.com`: the Worker `shaken-stirred-sauteed-staging` (`env.staging` in `wrangler.jsonc`). Cloudflare Access lets only the people listed there load any page. It has its own database (`shaken-stirred-sauteed-staging`, starting empty, never a copy of live data), its own secrets and its own read-only GitHub App for signing in, and it never publishes: Save there says "Publishing is off on staging."
+- A **release** is a PR from `develop` into `main`. It's merged, by the owner or by Claude when the owner asks, once CI passes, the owner has tried the feature on staging, the README is up to date, and the security check is done: a full `security-audit` run, repeated until it finds nothing new, when the release touches the Worker, sign-in, the database or people's data, and otherwise a `REVIEW.md` review of the whole diff. The audit starts from the release's security surface, which CI writes into the release PR's checks summary (`scripts/surface-report.mjs`), and each PR's own "Security surface" section. CI runs `npm audit` on it too.
+- Recipe saves, docs, tests and CI changes go straight to `main`, and so does an urgent fix to the live site with the `hotfix` label. A GitHub workflow merges every push to `main` into `develop`, and opens a PR instead when that merge has a conflict.
+- CI enforces this (`scripts/check-pr.mjs`): a PR into `main` that changes site code fails unless it comes from `develop` or has the `hotfix` label, and a PR that changes `worker/`, `wrangler.jsonc`, `_headers` or `.assetsignore` fails until its description has a "Security surface" section saying what it changes (the PR template has one).
+- Every pushed branch is public, so secrets are stopped before they're committed, not at release: a pre-commit hook, the pre-push hook and CI refuse files that must never be committed (`.env*`, `.dev.vars*`, keys, database copies, security reports) and files the site would publish without being meant for the web (`scripts/check-files.mjs`), and run gitleaks for secrets inside files. The hooks need it installed: `brew install gitleaks`.
+
+### How it's set up
+
 - `wrangler.jsonc` sets it up: one Worker that serves the site's files as they are, at the same addresses as before (`recipe.html?r=…`). Only `/api/` runs code (`worker/src/`): signing in, saving and deleting recipes, and getting a recipe website's page for the intake (`/api/fetch`, signed in only). The design is `docs/specs/recipe-editor-design.md`. Saving commits to `main` with the signed-in person's own GitHub token, so those commits show as theirs, and CI checks them like any other push.
 - The Worker is its own small program in `worker/`, with its own `package.json` (Better Auth for signing in). It's an npm workspace, so `npm install` at the top installs it too, and Cloudflare installs and bundles it when it deploys.
 - The Worker and its tests are written in TypeScript; the site's pages stay plain JavaScript. Nothing is compiled: Wrangler and the Worker's tests run the `.ts` files as they are, and `npm run typecheck` (part of `npm run check`) checks the types without writing anything. The Workers runtime's types and the settings in `wrangler.jsonc` are in `worker/worker-configuration.d.ts`, made by `wrangler types`: after changing `wrangler.jsonc`, run `npm run types:worker` and commit the result (the type check fails until it's done). The secrets, which `wrangler.jsonc` doesn't list, are typed in `worker/env.d.ts`. The recipe checker stays one JavaScript file shared with the site; `assets/recipe-checks.d.ts` describes the part the Worker uses.
@@ -193,7 +206,7 @@ The site is on Cloudflare's free plan, at shaken-stirred-sauteed.com. Cloudflare
 
   When Better Auth is updated or its settings change, `node worker/scripts/auth-schema.mjs` prints the SQL for the next migration (the Worker's tests fail until it's added).
 - `_headers` adds security headers to every file Cloudflare serves: no other site may show the pages in a frame, files are only what their type says, and other sites see only the site's address as the referrer. The Worker adds the same ones to what it answers (`worker/src/headers.ts`); a test checks the two lists agree.
-- `.assetsignore` lists what isn't published: tests, notes, settings, `source-pdfs/` and the like. Anything new that isn't part of the site goes there.
+- `.assetsignore` lists what isn't published: tests, notes, settings, `source-pdfs/` and the like. Anything new that isn't part of the site goes there; `npm run check:files` fails for a file that would be published and isn't on its list of what's meant for the web.
 - The old address, jdenn0514.github.io/shaken-stirred-sauteed/, shows a "moved" page (`moved/`) that sends visitors to the same page here. It's published by the "Old address: moved page" GitHub workflow, run by hand.
 
 ## Running locally
