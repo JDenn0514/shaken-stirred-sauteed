@@ -107,6 +107,8 @@ window.SSS = (() => {
       return el("a", { href: `/api/signin?${query}` }, text);
     };
     const status = el("p", { className: "footer-status", role: "status" });
+    // What the site keeps about people (privacy.html), from every page.
+    const privacy = () => el("a", { href: "privacy.html" }, "Privacy");
 
     // Signed out: both ways in. After a sign-in that has run out ("Sign in
     // again", on the owner's Add recipe page), only the owner's.
@@ -115,7 +117,7 @@ window.SSS = (() => {
       const links = again
         ? [signInLink(again)]
         : [signInLink("Sign in with Google", "google"), document.createTextNode(" · "), signInLink("Owner sign-in")];
-      footer.replaceChildren(...links, status);
+      footer.replaceChildren(...links, privacy(), status);
       return links[0];
     };
     const showSignedIn = (who = "") => {
@@ -136,7 +138,7 @@ window.SSS = (() => {
         forgetEditing();
         showSignedOut().focus();
       });
-      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, status);
+      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, privacy(), status);
     };
 
     if (!signedIn) showSignedOut();

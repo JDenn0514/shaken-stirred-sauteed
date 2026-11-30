@@ -1161,6 +1161,13 @@ body.cooking > .site-header, body.cooking > main { display: none; }
 .nav-count { min-width: 20px; padding: 2px 6px; border-radius: 10px; background: var(--lime); color: var(--on-lime); font-size: .72rem; letter-spacing: 0; text-align: center; }
 body.cooking > .site-nav { display: none; }
 
+/* A page of plain reading (privacy.html): short lines, room between sections. */
+.prose { max-width: 40em; padding-top: 28px; line-height: 1.55; }
+.prose .lede { color: var(--muted); font-size: 1.1rem; margin: 8px 0 0; }
+.prose h2 { margin: 32px 0 8px; }
+.prose p, .prose ul { margin: 0 0 12px; }
+.prose li + li { margin-top: 6px; }
+
 /* The footer: a quiet "Sign in" / "Sign out" at the bottom of every page. */
 .site-footer {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px;

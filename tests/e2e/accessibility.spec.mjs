@@ -74,6 +74,7 @@ const PAGES = [
     await page.getByRole("button", { name: "Start mixing" }).click();
     await expect(cook(page)).toBeVisible();
   }],
+  ["privacy page", "privacy.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy")],
   ["menu page, empty", "menu.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Let's make something")],
   ["menu page, searching", "menu.html?q=lemon", (page) => expect(page.getByRole("button", { name: "+ Add" })).toBeVisible()],
   ["menu page with dishes, a nested recipe and a make-ahead line", "menu.html", async (page) => {
