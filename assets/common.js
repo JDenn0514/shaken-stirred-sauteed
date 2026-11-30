@@ -102,11 +102,13 @@ window.SSS = (() => {
       href: `/api/signin?return=${encodeURIComponent(location.pathname + location.search)}`,
     }, text);
     const status = el("p", { className: "footer-status", role: "status" });
+    // What the site keeps about people (privacy.html), from every page.
+    const privacy = () => el("a", { href: "privacy.html" }, "Privacy");
 
     const showSignedOut = (text) => {
       ownerLinks(false);
       const link = signInLink(text);
-      footer.replaceChildren(link, status);
+      footer.replaceChildren(link, privacy(), status);
       return link;
     };
     const showSignedIn = (who = "") => {
@@ -127,7 +129,7 @@ window.SSS = (() => {
         forgetEditing();
         showSignedOut().focus();
       });
-      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, status);
+      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, privacy(), status);
     };
 
     if (!signedIn) showSignedOut();

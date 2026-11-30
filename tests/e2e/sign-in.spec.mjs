@@ -33,6 +33,19 @@ for (const path of PAGES) {
   });
 }
 
+// The privacy page (privacy.html), linked from every footer, signed in or out.
+for (const path of [...PAGES, "privacy.html"]) {
+  test(`${path}: the footer links to the privacy page, signed out and signed in`, async ({ page, baseURL }) => {
+    await page.goto(path);
+    await expect(footer(page).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "privacy.html");
+    await signedIn(page, baseURL);
+    await me(page, 200, { name: "Jacob Dennen", role: "owner", canEdit: true });
+    await page.reload();
+    await expect(footer(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(footer(page).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "privacy.html");
+  });
+}
+
 test("Sign out signs you out and the footer goes back to Sign in", async ({ page, baseURL }) => {
   await signedIn(page, baseURL);
   const signOuts = [];

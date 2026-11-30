@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy · Shaken, Stirred &amp; Sautéed</title>
+  <meta name="description" content="What Shaken, Stirred & Sautéed keeps about you, and how to have it deleted.">
+  <meta name="theme-color" content="#f3f4f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#15120f" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./">
+      <svg class="brand-mark" viewBox="0 0 40 48" width="27" height="32" aria-hidden="true" focusable="false"><rect class="lg-sheet" x="2.5" y="2.5" width="35" height="43" rx="3" fill="#FDFDFC" stroke="#111715" stroke-width="2.2"/><path class="lg-stem" d="M18.4 41C19.8 32 20.8 22 21 13.6" fill="none" stroke="#111715" stroke-width="2" stroke-linecap="round"/><path class="lg-b" d="M19.6 31C19.55 26.47 14.99 24.29 10.51 25.75C11.48 30.36 15.65 33.22 19.6 31ZM19.6 31C23.63 33.08 27.69 30.08 28.5 25.44C23.97 24.13 19.49 26.47 19.6 31Z" fill="#bf440f"/><path class="lg-c" d="M20.4 22.5C21.07 18.76 17.7 16.36 13.81 16.97C13.88 20.91 16.83 23.81 20.4 22.5ZM20.4 22.5C24.01 23.69 26.86 20.68 26.79 16.75C22.89 16.26 19.6 18.78 20.4 22.5Z" fill="#00512f"/><path class="lg-k" d="M20.9 13.4C23.11 12.01 22.69 9.35 20.51 7.81C18.56 9.63 18.52 12.33 20.9 13.4Z" fill="#0056bd"/><rect class="lg-tape" x="11.5" y="33.6" width="15" height="5.2" transform="rotate(-9 19 36.2)" fill="#CADD4C"/></svg>
+      <span class="brand-name">Shaken, Stirred <span class="amp">&amp;</span> Sautéed</span>
+    </a>
+    <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle light and dark mode"></button>
+  </header>
+  <nav class="site-nav" aria-label="Site">
+    <a href="recipes.html">Recipes</a>
+    <a href="menu.html" id="nav-menu">Menu<span class="nav-count"></span><span class="visually-hidden nav-count-name"></span></a>
+    <a href="intake.html" data-signed-in hidden>Add recipe</a>
+  </nav>
+
+  <!-- Keep this true to what the Worker stores (worker/migrations, worker/src/auth.ts).
+       A change to what's kept, or to who it's shared with, changes this page and its date. -->
+  <main class="container prose">
+    <h1>Privacy</h1>
+    <p class="lede">What this site keeps about you, and how to have it deleted. Last changed 30 November 2026.</p>
+
+    <h2>Reading and cooking</h2>
+    <p>You don't need an account to read or cook the recipes. The site has no ads, no analytics and no tracking cookies. Your menu, your place in a recipe, your timers and whether you picked light or dark mode are kept in your own browser, on your device, and never sent to the site.</p>
+
+    <h2>Signing in</h2>
+    <p>Signing in is for people Jacob has invited, with Google. When you sign in, the site keeps:</p>
+    <ul>
+      <li>your name, email address and profile picture link, and your Google account's ID, as Google sends them;</li>
+      <li>the sign-in details Google gives the site, so it knows it's you;</li>
+      <li>each sign-in on a device: when it started and ends, and the IP address and browser it came from.</li>
+    </ul>
+    <p>The site only asks Google for your name and email address. It can't see your contacts, your mail or anything else in your Google account.</p>
+
+    <h2>Your cookbook</h2>
+    <p>The recipes you save to your cookbook are kept so you can open them on any device. Only you can see them. When you add a recipe from a web page, a photo or a PDF, only the recipe's text is kept: the photo or PDF is never stored. A web page you add from is fetched by the site, so that website sees the site's request, not yours. To keep things fair on a free service, the site also counts how many times you've saved or fetched a page today, and clears those counts the next day.</p>
+
+    <h2>Who else sees it</h2>
+    <p>Nothing is sold or shared. Cloudflare runs the site and stores its database, and keeps short logs of requests to sign in and save, which are used only to fix problems. Google handles signing in. Jacob, who runs the site, can see the invite list and who has signed in.</p>
+
+    <h2>Leaving</h2>
+    <p>Delete my account, on your Account page, deletes your account, your cookbook and everything else listed here at once, and signs you out. Jacob taking you off the invite list does the same. Cloudflare keeps a copy of the database for up to 7 days so it can be restored after a mistake; after that, nothing about you is left. Signing out also clears your unsaved changes from that device.</p>
+
+    <h2>Questions</h2>
+    <p>Ask Jacob, who invited you.</p>
+  </main>
+
+  <footer class="site-footer"></footer>
+
+  <script src="assets/common.js"></script>
+</body>
+</html>
