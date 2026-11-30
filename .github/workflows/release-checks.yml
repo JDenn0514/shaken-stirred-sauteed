@@ -1,0 +1,35 @@
+# The release PR (develop into main, ADR 0006) gets its security surface
+# report, in the run's summary, and npm audit. It runs the PR's own code, on
+# pull_request with no secrets. Every other PR into main shows it as skipped.
+name: Release checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release security surface and npm audit
+    # On pull_request, with the PR's own code and no secrets: it runs that code.
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Security surface report (in this run's summary)
+        run: node scripts/surface-report.mjs origin/main | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Known vulnerabilities in dependencies (high or worse)
+        run: npm audit --audit-level=high
