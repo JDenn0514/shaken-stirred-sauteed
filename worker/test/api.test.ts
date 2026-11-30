@@ -119,12 +119,14 @@ describe("GET /api/me", () => {
     const res = await b.fetch("/api/me");
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json<any>()).toEqual({ name: "Jacob Dennen", canEdit: true });
+    expect(await res.json<any>()).toEqual({ name: "Jacob Dennen", role: "owner", canEdit: true });
   });
 
+  // Everyone on the GitHub list is the owner: the role says which list, and
+  // canEdit whether GitHub lets them push.
   it("says when the account can't push to the repo", async () => {
     const { b } = await signIn("friend");
-    expect(await (await b.fetch("/api/me")).json<any>()).toEqual({ name: "A Friend", canEdit: false });
+    expect(await (await b.fetch("/api/me")).json<any>()).toEqual({ name: "A Friend", role: "owner", canEdit: false });
   });
 
   it("asks you to sign in again, and clears the hint, when GitHub no longer accepts the token", async () => {
@@ -146,7 +148,7 @@ describe("GET /api/me", () => {
     await tokenRunsOut("renew");
     const res = await b.fetch("/api/me");
     expect(res.status).toBe(200);
-    expect(await res.json<any>()).toEqual({ name: "Renew User", canEdit: true });
+    expect(await res.json<any>()).toEqual({ name: "Renew User", role: "owner", canEdit: true });
   });
 
   it("asks you to sign in again when GitHub refuses to renew the token", async () => {

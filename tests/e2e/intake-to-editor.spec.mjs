@@ -348,6 +348,6 @@ test("signing out on the intake forgets the review, and nothing writes it back",
   page.once("dialog", (d) => d.accept());
   await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
   await expect(onward).toHaveCount(0);
-  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
   expect(await kept(page)).toBeNull();
 });

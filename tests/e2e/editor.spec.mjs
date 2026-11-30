@@ -1370,7 +1370,16 @@ test("a recipe with no total time is a to-do until one is given", async ({ page,
 
 test("an account that can't edit the site is told so, and shown no recipe", async ({ page, baseURL }) => {
   await signIn(page, baseURL);
-  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", canEdit: false } }));
+  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", role: "owner", canEdit: false } }));
+  await page.goto("edit.html?r=pork-carnitas");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This account can't edit this site");
+  await expect(page.getByText("Pork Carnitas")).toHaveCount(0);
+});
+
+// Until members save to their own cookbook (multi-user step 5), the editor is the owner's.
+test("a member is told this account can't edit the site, and shown no recipe", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Ana Invited", role: "member" } }));
   await page.goto("edit.html?r=pork-carnitas");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This account can't edit this site");
   await expect(page.getByText("Pork Carnitas")).toHaveCount(0);

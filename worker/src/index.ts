@@ -2,10 +2,14 @@
 // runs for /api/ (see wrangler.jsonc) and for addresses that aren't a file.
 //
 // /api/ (docs/specs/recipe-editor-plan.md, slice 5):
-//   GET  /api/signin?return=<page>  sign in with GitHub, then back to that page
+//   GET  /api/signin?return=<page>  sign in with GitHub (the owner), then back to that page
+//   GET  /api/signin?provider=google&return=<page>
+//                                   sign in with Google (invited members, docs/specs/multi-user-design.md)
 //   GET  /api/auth/callback/github  where GitHub sends you back (Better Auth)
-//   GET  /api/me                    who's signed in, and whether they can edit
+//   GET  /api/auth/callback/google  where Google sends you back (Better Auth)
+//   GET  /api/me                    who's signed in, as owner or member, and whether the owner can edit
 //   POST /api/signout               sign out
+// The owner's own, which answer a member 404:
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // and saving (slice 6, src/recipes.ts):
 //   GET  /api/recipe/<slug>         a recipe on main, with its file's version
@@ -13,7 +17,7 @@
 //   POST /api/delete                { slug, baseSha }: take it off main
 // (both refused unless PUBLISHING is "on": staging has "off", ADR 0006)
 // Everything else under /api/ needs you to be signed in: 401 if you aren't.
-import { type Auth, forgetAuth, getAuth, isAllowed, removeUser } from "./auth.ts";
+import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAuth, removeUser, roleOf } from "./auth.ts";
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
@@ -65,20 +69,28 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
 
   if (url.pathname === "/api/signin") return route === "GET /api/signin" ? signIn(auth, request, env, url) : notAllowed("GET");
   if (url.pathname === "/api/signout") return route === "POST /api/signout" ? signOut(auth, request) : notAllowed("POST");
-  // Better Auth's own pages that sign-in needs: GitHub's way back, and the page
-  // it shows when sign-in fails. Its other routes aren't used, so they're closed.
+  // Better Auth's own pages that sign-in needs: GitHub's and Google's ways
+  // back, and the page it shows when sign-in fails. Its other routes aren't
+  // used, so they're closed.
   if (route === "GET /api/auth/callback/github") return withHint(await onlyListed(auth, env, await auth.handler(request)));
+  if (route === "GET /api/auth/callback/google") return withHint(notLinked(await auth.handler(request)));
   if (route === "GET /api/auth/error") return auth.handler(request);
 
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return signedOut("Sign in first.");
-  // A session from before its account was taken off the list.
-  if (!(await isAllowed(env, session.user.id))) {
+  // Who they are comes from the session alone. A session from before its
+  // account was taken off a list ends here, with everything of theirs.
+  const role = await roleOf(env, session.user.id);
+  if (!role) {
     await removeUser(env, session.user.id);
-    return signedOut(NOT_OPEN);
+    return signedOut(INVITE_ONLY);
   }
 
-  if (route === "GET /api/me") return me(auth, request, env, session);
+  if (route === "GET /api/me") return me(auth, request, env, session, role);
+
+  // Everything below is the owner's. A member gets 404, as for a page that
+  // isn't there, and not 401, which would sign them out of the site's pages.
+  if (role !== "owner") return Response.json({ error: "Not found" }, { status: 404 });
 
   if (url.pathname === "/api/fetch") return route === "POST /api/fetch" ? fetchPage(request, env) : notAllowed("POST");
 
@@ -153,18 +165,25 @@ async function githubToken(auth: Auth, request: Request) {
   }
 }
 
-// Starts GitHub sign-in. Better Auth sets a short-lived cookie that ties
-// GitHub's answer to this browser, so this must be a visit to the page, not a fetch.
+// The ways to sign in: GitHub (the default, for the owner) and Google (for
+// members). Anything else in ?provider= is refused, not passed to Better Auth.
+const PROVIDERS = ["github", "google"] as const;
+const isProvider = (value: string): value is (typeof PROVIDERS)[number] => (PROVIDERS as readonly string[]).includes(value);
+
+// Starts signing in. Better Auth sets a short-lived cookie that ties the
+// provider's answer to this browser, so this must be a visit to the page, not a fetch.
 async function signIn(auth: Auth, request: Request, env: Env, url: URL) {
+  const provider = url.searchParams.get("provider") ?? "github";
+  if (!isProvider(provider)) return new Response("That isn't a way to sign in here.", { status: 400 });
   const back = sitePage(url.searchParams.get("return") ?? "/", env.SITE_URL);
   if (!back) return new Response("That isn't a page on this site.", { status: 400 });
   const res = await auth.api.signInSocial({
-    body: { provider: "github", callbackURL: back },
+    body: { provider, callbackURL: back },
     headers: request.headers,
     asResponse: true,
   });
-  const { url: toGitHub } = await res.json<{ url: string }>();
-  const headers = new Headers({ Location: toGitHub });
+  const { url: toProvider } = await res.json<{ url: string }>();
+  const headers = new Headers({ Location: toProvider });
   for (const c of res.headers.getSetCookie()) headers.append("Set-Cookie", c);
   return new Response(null, { status: 302, headers });
 }
@@ -180,8 +199,18 @@ function sitePage(path: string, site: string) {
   return url.pathname + url.search;
 }
 
-const NOT_OPEN = "This site is only open to its owner for now.";
+// The sign-in error page, with the one message every refused sign-in gets.
+const INVITE_ONLY_PAGE = `/api/auth/error?${new URLSearchParams({ error: INVITE_ONLY_CODE, error_description: INVITE_ONLY })}`;
 
+// Google's way back, for a Google account with the email of a user who signed
+// in another way (the owner): Better Auth refuses to join them (linking is
+// off) with its own "account not linked" error, which becomes the same message
+// as every other refused sign-in. Nothing was made.
+function notLinked(res: Response) {
+  const to = res.headers.get("Location");
+  if (!to || new URL(to, "https://x.test").searchParams.get("error") !== "account_not_linked") return res;
+  return new Response(null, { status: 302, headers: { Location: INVITE_ONLY_PAGE } });
+}
 // GitHub's way back, for an account that isn't on the list: Better Auth has
 // already made its user, account and session (D1 can't undo them as one), so
 // they're deleted, its cookies cleared, and it's sent to the sign-in error page.
@@ -190,12 +219,9 @@ async function onlyListed(auth: Auth, env: Env, res: Response) {
   const token = set.find(([, name, value]) => /^(__Secure-)?better-auth\.session_token$/.test(name) && value);
   if (!token) return res;
   const session = await auth.api.getSession({ headers: new Headers({ Cookie: `${token[1]}=${token[2]}` }) });
-  if (!session || (await isAllowed(env, session.user.id))) return res;
+  if (!session || (await roleOf(env, session.user.id))) return res;
   await removeUser(env, session.user.id);
-  const to = new URL("/api/auth/error", env.SITE_URL);
-  to.searchParams.set("error", "not_open_yet");
-  to.searchParams.set("error_description", NOT_OPEN);
-  const headers = new Headers({ Location: to.pathname + to.search });
+  const headers = new Headers({ Location: INVITE_ONLY_PAGE });
   for (const [, name] of set) headers.append("Set-Cookie", `${name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`);
   return new Response(null, { status: 302, headers });
 }
@@ -208,7 +234,11 @@ function withHint(res: Response) {
   return res;
 }
 
-async function me(auth: Auth, request: Request, env: Env, session: Session) {
+// Who's signed in: { name, role }. Only the owner's answer asks GitHub, and
+// adds whether they can edit (push access to the repo); a member has no
+// GitHub token and never reaches GitHub.
+async function me(auth: Auth, request: Request, env: Env, session: Session, role: Role) {
+  if (role === "member") return withHintFor(Response.json({ name: session.user.name, role }));
   const token = await githubToken(auth, request);
   const repo = token && await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}`, {
     headers: {
@@ -223,8 +253,11 @@ async function me(auth: Auth, request: Request, env: Env, session: Session) {
     return Response.json({ error: "Couldn't reach GitHub. Try again in a minute." }, { status: 502 });
   }
   const canEdit = repo.ok && (await repo.json<{ permissions?: { push?: boolean } }>()).permissions?.push === true;
-  const res = Response.json({ name: session.user.name, canEdit });
-  // Keeps the hint for as long as the session lasts.
+  return withHintFor(Response.json({ name: session.user.name, role, canEdit }));
+}
+
+// Keeps the hint for as long as the session lasts.
+function withHintFor(res: Response) {
   res.headers.append("Set-Cookie", hint(SESSION_DAYS * 24 * 60 * 60));
   return res;
 }

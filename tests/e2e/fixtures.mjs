@@ -291,7 +291,7 @@ export const versionOf = (slug) => createHash("sha1").update(`test ${slug}`).dig
 // test recipes, as main has them. Saving and deleting are left to each test.
 export async function signIn(page, baseURL) {
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
-  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Tester", canEdit: true } }));
+  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Tester", role: "owner", canEdit: true } }));
   await page.route("**/api/recipe/*", (route) => {
     const slug = new URL(route.request().url()).pathname.split("/").pop();
     return FILES[slug]

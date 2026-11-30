@@ -9,7 +9,7 @@ import checks, { type IndexEntry, type Recipe } from "../../assets/recipe-checks
 import vocab from "../../recipes/vocabulary.json";
 import { formatRecipe } from "../src/format.ts";
 import worker from "../src/index.ts";
-import { type Browser, SITE, browser, signIn } from "./browser.ts";
+import { type Browser, SITE, browser, invite, signIn, signInWithGoogle } from "./browser.ts";
 
 const { indexEntry, patchIndex } = checks;
 const fake = (path: string, init?: RequestInit) => fetch(`https://fake-github.test${path}`, init);
@@ -447,6 +447,18 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
       const before = (await repo()).main;
       const res = await send(c.path, await bodyOf(c), looker);
       expect(res.ok, `${c.path} ${JSON.stringify(c)}`).toBe(false);
+      expect((await repo()).main).toBe(before);
+    }), opts);
+  });
+
+  // A member (Google, invited) never reaches the owner's saving at all.
+  it("a member never changes main, whatever they send", async () => {
+    await invite("save-member@example.com");
+    const { b: member } = await signInWithGoogle("saveMember");
+    await fc.assert(fc.asyncProperty(change, async (c) => {
+      const before = (await repo()).main;
+      const res = await send(c.path, await bodyOf(c), member);
+      expect(res.status, `${c.path} ${JSON.stringify(c)}`).toBe(404);
       expect((await repo()).main).toBe(before);
     }), opts);
   });
