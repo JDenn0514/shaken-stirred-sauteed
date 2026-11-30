@@ -117,7 +117,7 @@ import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-s
     } else if (recipes.length === 0) {
       els.empty.innerHTML = `<span class="big">🧑‍🍳</span>No recipes yet. Add one to the <code>recipes/</code> folder to get started.`;
     } else if (list.length === 0) {
-      els.empty.innerHTML = `<span class="big">🔍</span>Nothing matches that. <a href="recipes.html">Clear filters</a>`;
+      els.empty.innerHTML = `<span class="big">🔍</span>Nothing matches that. <a href="recipes.html${member && book === "jacob" ? "?book=jacob" : ""}">Clear filters</a>`;
     }
     els.empty.hidden = list.length > 0;
     syncURL();
@@ -159,9 +159,14 @@ import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-s
   els.sort.value = state.sort;
 
   // A member's cookbook, or Jacob's recipes (assets/recipe-source.mjs). Loaded
-  // again after Sign out, which takes a cookbook off the screen.
-  const load = () => Promise.all([loadRecipes(state.book), getJSON("recipes/vocabulary.json")])
+  // again after Sign out, which takes a cookbook off the screen; an answer
+  // that a newer load has replaced (a cookbook arriving after Sign out) is dropped.
+  let loads = 0;
+  const load = () => {
+    const n = ++loads;
+    return Promise.all([loadRecipes(state.book), getJSON("recipes/vocabulary.json")])
     .then(async ([loaded, vocab]) => {
+      if (n !== loads) return;
       ({ recipes, book, member } = loaded);
       dims = vocab.dimensions;
       state = L.readState(new URLSearchParams(location.search), dims);
@@ -170,12 +175,15 @@ import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-s
       render();
       // Your menu, beside the recipes (or behind a button on a phone). It
       // holds Jacob's recipes for now (#114 brings the cookbook's).
-      if (window.SSSMenuPeek) window.SSSMenuPeek.render($("menu-peek-host"), book === "mine" ? await getJSON("recipes/index.json") : recipes);
+      const peek = book === "mine" ? await getJSON("recipes/index.json") : recipes;
+      if (window.SSSMenuPeek && n === loads) window.SSSMenuPeek.render($("menu-peek-host"), peek);
     })
     .catch((err) => {
+      if (n !== loads) return;
       els.empty.hidden = false;
       els.empty.textContent = `Couldn't load recipes (${err.message}).`;
     });
+  };
   load();
-  window.SSS.onSignOut(() => { if (member) load(); });
+  window.SSS.onSignOut(load);
 }

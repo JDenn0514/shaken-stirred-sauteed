@@ -3,7 +3,7 @@
 // to Jacob's and back, and what to do first when it's empty. The cookbook is
 // faked with the Worker's example answers (signInAsMember in fixtures.mjs);
 // the list's rules are unit tests (tests/unit/recipe-list.test.mjs).
-import { test, expect, signIn, signInAsMember } from "./fixtures.mjs";
+import { test, expect, signIn, signInAsMember, COOKBOOK } from "./fixtures.mjs";
 
 const titles = (page) => page.locator("#grid h2");
 const whose = (page) => page.getByRole("navigation", { name: "Whose recipes" });
@@ -44,6 +44,31 @@ test.describe("a member's recipes page", () => {
     await expect(page).toHaveURL(/\?book=jacob&cat=baking$/);
     await whose(page).getByRole("link", { name: "My cookbook" }).click();
     await expect(page.locator("#count")).toHaveText("2 recipes");
+  });
+
+  test("Clear filters on Jacob's recipes stays on Jacob's", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipes.html?book=jacob&q=zzzz");
+    await page.getByRole("link", { name: "Clear filters" }).click();
+    await expect(page.locator("#count")).toHaveText("6 recipes");
+    await expect(page).toHaveURL(/recipes\.html\?book=jacob$/);
+  });
+
+  // A slow connection: Sign out finishes before the cookbook arrives, which
+  // must then not be drawn on the signed-out page.
+  test("a cookbook that arrives after Sign out isn't shown", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.route("**/api/signout", (route) => route.fulfill({ json: { signedOut: true }, headers: { "Set-Cookie": "signed-in=; Path=/; Max-Age=0" } }));
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/cookbook", async (route) => { await held; await route.fulfill({ json: COOKBOOK.list.body }); });
+    await page.goto("recipes.html");
+    await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
+    await expect(page.locator("#count")).toHaveText("6 recipes");
+    release();
+    await page.waitForTimeout(300);
+    await expect(page.getByText("Paloma")).toHaveCount(0);
+    await expect(page.locator("#count")).toHaveText("6 recipes");
   });
 
   test("an empty cookbook says what to do first", async ({ page, baseURL }) => {
@@ -105,6 +130,21 @@ test.describe("a member's welcome page", () => {
     await page.goto("index.html");
     await expect(page.getByRole("link", { name: "Browse all 2 recipes" })).toBeVisible();
     await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Browse all 6 recipes" })).toBeVisible();
+    await expect(whose(page)).toHaveCount(0);
+  });
+
+  test("a cookbook that arrives after Sign out isn't counted", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.route("**/api/signout", (route) => route.fulfill({ json: { signedOut: true }, headers: { "Set-Cookie": "signed-in=; Path=/; Max-Age=0" } }));
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/cookbook", async (route) => { await held; await route.fulfill({ json: COOKBOOK.list.body }); });
+    await page.goto("index.html");
+    await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: "Browse all 6 recipes" })).toBeVisible();
+    release();
+    await page.waitForTimeout(300);
     await expect(page.getByRole("link", { name: "Browse all 6 recipes" })).toBeVisible();
     await expect(whose(page)).toHaveCount(0);
   });
