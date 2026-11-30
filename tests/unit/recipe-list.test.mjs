@@ -88,8 +88,8 @@ describe("filters", () => {
 describe("reading the URL", () => {
   test("reads the section, search, sort and picks", () =>
     assert.deepEqual(state("cat=cooking&cuisine=mexican,thai&q=chicken&sort=quick"),
-      { cat: "cooking", q: "chicken", sort: "quick", sel: { cuisine: ["mexican", "thai"] } }));
-  test("with nothing in it, shows everything A–Z", () => assert.deepEqual(state(""), { cat: "all", q: "", sort: "az", sel: {} }));
+      { book: "mine", cat: "cooking", q: "chicken", sort: "quick", sel: { cuisine: ["mexican", "thai"] } }));
+  test("with nothing in it, shows everything A–Z", () => assert.deepEqual(state(""), { book: "mine", cat: "all", q: "", sort: "az", sel: {} }));
   test("drops a filter from another section", () => assert.deepEqual(state("cat=baking&cuisine=thai").sel, {}));
   test("drops a section's own filter in All", () => assert.deepEqual(state("cuisine=thai").sel, {}));
   test("drops values the filter doesn't have, and keeps the rest", () =>
@@ -108,21 +108,35 @@ describe("writing the URL", () => {
       "cat=cooking&cuisine=mexican,thai&ingredients=chicken&q=chicken&sort=quick"));
   test("leaves out what's as it starts: All, no search, A–Z", () => assert.equal(L.toQuery(state(""), DIMS), ""));
   test("reads back as the same state", () => {
-    const s = { cat: "cooking", q: "pork & beans", sort: "new", sel: { cuisine: ["thai", "mexican"], time: ["under-60"] } };
+    const s = { book: "jacob", cat: "cooking", q: "pork & beans", sort: "new", sel: { cuisine: ["thai", "mexican"], time: ["under-60"] } };
     assert.deepEqual(L.readState(new URLSearchParams(L.toQuery(s, DIMS)), DIMS), s);
   });
 });
 
+// A signed-in member's recipes page shows their cookbook ("mine"), or Jacob's
+// public recipes with ?book=jacob (docs/specs/multi-user-design.md, story 25).
+describe("whose recipes", () => {
+  test("starts on mine", () => assert.equal(state("").book, "mine"));
+  test("?book=jacob is Jacob's", () => assert.equal(state("book=jacob&cat=baking").book, "jacob"));
+  test("anything else is mine", () => {
+    for (const q of ["book=JACOB", "book=", "book=theirs", "book=jacob,mine"]) assert.equal(state(q).book, "mine", q);
+  });
+  test("the URL keeps Jacob's first, and leaves out mine", () => {
+    assert.equal(L.toQuery({ ...state("cat=baking&q=lemon"), book: "jacob" }, DIMS), "book=jacob&cat=baking&q=lemon");
+    assert.equal(L.toQuery(state("cat=baking"), DIMS), "cat=baking");
+  });
+});
+
 describe("changes", () => {
-  test("picking a section keeps the search, sort and shared picks, and drops the old section's own", () =>
-    assert.deepEqual(L.pickSection(state("cat=cooking&cuisine=thai&ingredients=chicken&q=a&sort=new"), DIMS, "baking"),
-      { cat: "baking", q: "a", sort: "new", sel: { ingredients: ["chicken"] } }));
+  test("picking a section keeps whose recipes, the search, sort and shared picks, and drops the old section's own", () =>
+    assert.deepEqual(L.pickSection(state("book=jacob&cat=cooking&cuisine=thai&ingredients=chicken&q=a&sort=new"), DIMS, "baking"),
+      { book: "jacob", cat: "baking", q: "a", sort: "new", sel: { ingredients: ["chicken"] } }));
   test("toggling an option turns it on, after the others", () =>
     assert.deepEqual(L.toggle(state("cat=cooking&cuisine=thai"), "cuisine", "mexican").sel, { cuisine: ["thai", "mexican"] }));
   test("toggling it again turns it off, and an empty filter goes", () =>
     assert.deepEqual(L.toggle(state("cat=cooking&cuisine=thai"), "cuisine", "thai").sel, {}));
   test("Clear all turns every filter off, and keeps the rest", () =>
-    assert.deepEqual(L.clearAll(state("cat=cooking&cuisine=thai&ingredients=pork&q=x")), { cat: "cooking", q: "x", sort: "az", sel: {} }));
+    assert.deepEqual(L.clearAll(state("book=jacob&cat=cooking&cuisine=thai&ingredients=pork&q=x")), { book: "jacob", cat: "cooking", q: "x", sort: "az", sel: {} }));
   test("leave the state they were given alone", () => {
     const s = state("cat=cooking&cuisine=thai");
     L.toggle(s, "cuisine", "mexican");

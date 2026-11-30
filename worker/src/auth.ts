@@ -114,10 +114,13 @@ export async function roleOf(env: Env, userId: string): Promise<Role | null> {
   return user && user.emailVerified === 1 && (await invited(env.DB, user.email)) ? "member" : null;
 }
 
-// Deletes everything kept for a person: their sessions, their accounts (with
-// their tokens) and the user itself.
+// Deletes everything kept for a person: their cookbook's recipes, their
+// sessions, their accounts (with their tokens) and the user itself, as one
+// batch (security rule 8). The recipes go first: the recipe table refuses to
+// lose its user while they're there (worker/migrations/0003_recipes.sql).
 export async function removeUser(env: Env, userId: string) {
   await env.DB.batch([
+    env.DB.prepare(`delete from "recipe" where "userId" = ?`).bind(userId),
     env.DB.prepare(`delete from "session" where "userId" = ?`).bind(userId),
     env.DB.prepare(`delete from "account" where "userId" = ?`).bind(userId),
     env.DB.prepare(`delete from "user" where "id" = ?`).bind(userId),

@@ -157,14 +157,16 @@ window.SSSView = (() => {
 
   // A recipe's card on the recipes page, from its recipes/index.json entry.
   // onMenu: it's on your menu, so it gets lime tape reading "On your menu".
-  function cardHTML(r, { onMenu = false } = {}) {
+  // `mine`: a recipe in the signed-in member's cookbook, which has its own
+  // address (?mine=), so it never opens Jacob's recipe with the same name.
+  function cardHTML(r, { onMenu = false, mine = false } = {}) {
     const c = CATEGORIES[r.category] || { label: r.category };
     const meta = [
       r.totalMinutes != null ? `⏱ ${fmtMinutes(r.totalMinutes)}` : "",
       r.yield ? `🍽 ${esc(r.yield)}` : "",
     ].filter(Boolean).map((m) => `<span>${m}</span>`).join("");
     const icon = r.icon ? ` data-icon="${esc(r.icon)}"` : "";
-    return `<li>${onMenu ? `<span class="menu-tape">On your menu</span>` : ""}<a class="card" href="recipe.html?r=${encodeURIComponent(r.slug)}"${icon}>
+    return `<li>${onMenu ? `<span class="menu-tape">On your menu</span>` : ""}<a class="card" href="recipe.html?${mine ? "mine" : "r"}=${encodeURIComponent(r.slug)}"${icon}>
       ${r.image ? `<img class="card-img" src="${esc(r.image)}" alt="" loading="lazy">` : ""}
       <div class="card-body">
         ${r.icon ? `<span class="card-icon" aria-hidden="true"></span>` : ""}

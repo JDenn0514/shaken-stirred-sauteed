@@ -1812,3 +1812,20 @@ body.cooking > .site-footer { display: none; }
 body:has(main.edit) .brand { max-width: 1048px; }
 body:has(main.edit.edit-wide) .brand { max-width: 1088px; }
 body:has(main.edit.edit-railed) .brand { max-width: 1432px; }
+
+/* Whose recipes: a member's switch between their cookbook and Jacob's
+   (recipes.html and the welcome page, assets/recipe-source.mjs). */
+.whose {
+  display: inline-flex; gap: 2px; padding: 3px; margin: 4px 0 12px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+}
+.whose a {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px;
+  border-radius: 999px; color: var(--text); text-decoration: none;
+  font-weight: 600; font-size: .95rem;
+}
+.whose a[aria-current="page"] { background: var(--text); color: var(--bg); }
+.whose a:not([aria-current]):hover { background: var(--surface-2); }
+.welcome .whose { margin: 0 0 14px; }
+.welcome .empty { padding: 8px 0 20px; text-align: left; }
+.whose-note { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }

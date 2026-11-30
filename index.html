@@ -32,6 +32,8 @@
   <main class="container welcome">
     <section class="hero" aria-labelledby="hero-title">
       <h1 id="hero-title">What are we making today?</h1>
+      <div id="whose" hidden></div>
+      <div class="empty" id="empty" hidden></div>
 
       <form class="search hero-search" action="recipes.html" method="get" role="search">
         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -70,6 +72,6 @@
 
   <script src="assets/common.js"></script>
   <script src="assets/menu-store.js"></script>
-  <script src="assets/welcome.js"></script>
+  <script type="module" src="assets/welcome.mjs"></script>
 </body>
 </html>

@@ -1,0 +1,154 @@
+{
+  "_about": "Example answers from the Worker cookbook routes (docs/specs/multi-user-design.md, \"Testing Decisions\"). worker/test/contract.test.ts makes each request for real and checks the answer is this one; the browser tests fake the cookbook with these same answers (tests/e2e/fixtures.mjs). Change an answer here when the Worker changes it. \"recipes\" is the cookbook each example starts with; \"body\" was made by the real indexEntry (assets/recipe-checks.js), not by hand.",
+  "list": {
+    "request": "GET /api/cookbook",
+    "recipes": {
+      "nanas-meatballs": {
+        "title": "Nana’s Meatballs",
+        "category": "cooking",
+        "added": "2026-11-28",
+        "description": "Sunday sauce, Sunday meatballs.",
+        "time": {
+          "total": 90
+        },
+        "yield": "Serves 6",
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Ground beef"
+          },
+          {
+            "qty": "1 cup",
+            "item": "Breadcrumbs"
+          }
+        ],
+        "steps": [
+          "Mix everything and roll into balls.",
+          {
+            "do": "Simmer in the sauce.",
+            "wait": "1 hr"
+          }
+        ],
+        "tags": {
+          "cuisine": [
+            "italian"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "beef"
+          ]
+        }
+      },
+      "paloma": {
+        "title": "Paloma",
+        "category": "cocktails",
+        "added": "2026-11-29",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.3,
+        "glass": "Highball",
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "Tequila"
+          },
+          {
+            "qty": "4 oz",
+            "item": "Grapefruit soda"
+          }
+        ],
+        "steps": [
+          "Build over ice and stir."
+        ],
+        "tags": {
+          "spirit": [
+            "tequila-mezcal"
+          ],
+          "ingredients": [
+            "grapefruit"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": [
+      {
+        "slug": "nanas-meatballs",
+        "title": "Nana’s Meatballs",
+        "category": "cooking",
+        "kind": "dish",
+        "description": "Sunday sauce, Sunday meatballs.",
+        "yield": "Serves 6",
+        "image": "",
+        "icon": "chicken",
+        "added": "2026-11-28",
+        "facets": {
+          "cuisine": [
+            "italian"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "beef"
+          ],
+          "kind": [
+            "dish"
+          ]
+        },
+        "totalMinutes": 90,
+        "search": "nana’s meatballs sunday sauce, sunday meatballs. cooking italian main protein beef 2 lb ground beef 1 cup breadcrumbs",
+        "links": []
+      },
+      {
+        "slug": "paloma",
+        "title": "Paloma",
+        "category": "cocktails",
+        "kind": "dish",
+        "description": "",
+        "yield": "",
+        "image": "",
+        "icon": "highball",
+        "added": "2026-11-29",
+        "facets": {
+          "spirit": [
+            "tequila-mezcal"
+          ],
+          "ingredients": [
+            "grapefruit"
+          ],
+          "time": [
+            "under-30",
+            "under-60"
+          ],
+          "kind": [
+            "dish"
+          ],
+          "strength": [
+            "medium"
+          ]
+        },
+        "totalMinutes": 5,
+        "search": "paloma cocktails tequila & mezcal grapefruit medium 2 oz tequila 4 oz grapefruit soda highball",
+        "links": []
+      }
+    ]
+  },
+  "empty": {
+    "request": "GET /api/cookbook",
+    "recipes": {},
+    "status": 200,
+    "body": []
+  },
+  "owner": {
+    "request": "GET /api/cookbook",
+    "as": "owner",
+    "status": 404,
+    "body": {
+      "error": "Not found"
+    }
+  }
+}

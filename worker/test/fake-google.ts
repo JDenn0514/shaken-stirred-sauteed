@@ -18,6 +18,12 @@ const PEOPLE: Record<string, Person> = {
   lawMember: { sub: "g-law-member", email: "law-member@example.com", verified: true, name: "Law Member" },
   // For save.test.ts.
   saveMember: { sub: "g-save-member", email: "save-member@example.com", verified: true, name: "Save Member" },
+  // For cookbook.test.ts.
+  cookA: { sub: "g-cook-a", email: "cook-a@example.com", verified: true, name: "Cook A" },
+  cookB: { sub: "g-cook-b", email: "cook-b@example.com", verified: true, name: "Cook B" },
+  cookRemoved: { sub: "g-cook-removed", email: "cook-removed@example.com", verified: true, name: "Cook Removed" },
+  // For contract.test.ts.
+  contract: { sub: "g-contract", email: "contract@example.com", verified: true, name: "Contract Member" },
 };
 
 const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");

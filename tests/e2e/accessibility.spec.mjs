@@ -4,7 +4,7 @@
 // floor, not a guarantee.
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, onMenu, signIn, EDITOR_INDEX } from "./fixtures.mjs";
+import { test, expect, onMenu, signIn, signInAsMember, EDITOR_INDEX } from "./fixtures.mjs";
 import { ROLLS, CHICKEN, NOODLES, readRecipe } from "./intake-samples.mjs";
 
 // Save is off until something changes, so the saving states change a step first.
@@ -17,6 +17,10 @@ async function changeThenSave(page) {
 const PAGES = [
   ["welcome page", "index.html", (page) => expect(page.locator('[data-count="all"]')).toHaveText("all 6")],
   ["index page", "recipes.html", (page) => expect(page.locator("#count")).toHaveText("6 recipes")],
+  // A member's cookbook (tests/e2e/cookbook.spec.mjs), with the switch to Jacob's.
+  ["index page, a member's cookbook", "recipes.html", (page) => expect(page.locator("#count")).toHaveText("2 recipes"), null, member()],
+  ["index page, a member's cookbook, empty", "recipes.html", (page) => expect(page.getByText("Your cookbook is empty.")).toBeVisible(), null, member("empty")],
+  ["welcome page, a member's cookbook, empty", "index.html", (page) => expect(page.getByText("Your cookbook is empty.")).toBeVisible(), null, member("empty")],
   ["index page with a filter open", "recipes.html?cat=cooking&cuisine=mexican", async (page) => {
     await page.locator("#filters").getByRole("button", { name: /^Cuisine/ }).click();
     const sheet = page.getByRole("dialog", { name: "Cuisine" });
@@ -472,6 +476,11 @@ function signedIn(more = () => {}) {
     await page.context().addCookies([{ name: "signed-in", value: "1", url: test.info().project.use.baseURL }]);
     await more(page);
   };
+}
+
+// Signed in as a member, with one of the cookbook's example answers.
+function member(example = "list") {
+  return (page) => signInAsMember(page, test.info().project.use.baseURL, example);
 }
 
 // The editor, signed in (faked), with the editor's test recipes in the index.

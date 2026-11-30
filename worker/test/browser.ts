@@ -3,6 +3,8 @@
 import { env } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { expect } from "vitest";
+import checks, { type Recipe } from "../../assets/recipe-checks.js";
+import vocabulary from "../../recipes/vocabulary.json";
 
 export const SITE = "https://shaken-stirred-sauteed.com";
 
@@ -68,4 +70,19 @@ export async function signInWithGoogle(as: string, page = "/recipe.html?r=lemon-
 // Puts an address on the invite list, as the owner does by hand for now.
 export async function invite(email: string) {
   await env.DB.prepare(`insert into "invite" ("email", "invitedAt") values (?, ?)`).bind(email.toLowerCase(), new Date().toISOString()).run();
+}
+
+// Puts recipes straight into a member's cookbook (slug -> recipe), each with
+// its index entry made by the same code as recipes/index.json. Until saving to
+// a cookbook exists (docs/specs/multi-user-design.md, build order), this is
+// how a cookbook gets recipes in the tests.
+export async function putRecipes(email: string, recipes: Record<string, Recipe>) {
+  const user = await env.DB.prepare(`select "id" from "user" where "email" = ?`).bind(email.toLowerCase()).first<{ id: string }>();
+  if (!user) throw new Error(`No user with the email ${email}: sign them in first.`);
+  const now = new Date().toISOString();
+  const rows = Object.entries(recipes).map(([slug, recipe]) => env.DB
+    .prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "copiedFrom", "createdAt", "updatedAt") values (?, ?, ?, ?, 1, null, ?, ?)`)
+    .bind(user.id, slug, JSON.stringify(recipe), JSON.stringify(checks.indexEntry(slug, recipe, vocabulary)), now, now));
+  if (rows.length) await env.DB.batch(rows);
+  return user.id;
 }

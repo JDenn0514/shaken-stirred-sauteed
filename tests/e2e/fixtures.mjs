@@ -4,9 +4,10 @@
 //   don't break when recipes are added. The index is built by the real build script.
 // - /api/ (the Worker: sign-in and saving) is faked: signed out, unless a test
 //   answers it with its own page.route (see tests/e2e/sign-in.spec.mjs), or
-//   signs in with signIn() below
+//   signs in with signIn() (the owner) or signInAsMember() (a member) below
 // - the page makes no sound
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test as base, expect } from "@playwright/test";
 import { buildIndex, recipe } from "../helpers/build-index.mjs";
 
@@ -292,12 +293,28 @@ export const versionOf = (slug) => createHash("sha1").update(`test ${slug}`).dig
 export async function signIn(page, baseURL) {
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
   await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Tester", role: "owner", canEdit: true } }));
+  // The owner has no cookbook: the Worker answers them 404.
+  await page.route("**/api/cookbook", (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
   await page.route("**/api/recipe/*", (route) => {
     const slug = new URL(route.request().url()).pathname.split("/").pop();
     return FILES[slug]
       ? route.fulfill({ json: { slug, recipe: FILES[slug], sha: versionOf(slug) } })
       : route.fulfill({ status: 404, json: { error: "There's no recipe with that name." } });
   });
+}
+
+// The Worker's example answers for a member's cookbook (tests/contract/cookbook.json).
+// worker/test/contract.test.ts checks the real Worker gives these same
+// answers, so the fake below can't drift from it.
+export const COOKBOOK = JSON.parse(readFileSync(new URL("../contract/cookbook.json", import.meta.url), "utf8"));
+
+// Signed in as a member, whose cookbook answers as one of COOKBOOK's examples
+// ("list", two recipes, or "empty").
+export async function signInAsMember(page, baseURL, example = "list") {
+  const { status, body } = COOKBOOK[example];
+  await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
+  await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Member", role: "member" } }));
+  await page.route("**/api/cookbook", (route) => route.fulfill({ status, json: body }));
 }
 
 // Puts dishes on the menu before the page loads: onMenu(page, ["roast-chicken"])
