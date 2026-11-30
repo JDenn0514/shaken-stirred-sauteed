@@ -104,9 +104,11 @@ async function signedIn() {
   try {
     const res = await fetch("/api/me", { cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return "stale";
-    // /api/me: { name, canEdit }, canEdit being push access to the site's repo.
+    // /api/me: { name, role, canEdit }, canEdit being the owner's push access
+    // to the site's repo. A member has their own cookbook, not this editor's
+    // saving, until multi-user step 5.
     const me = await res.json().catch(() => ({}));
-    return me.canEdit === false ? "no-access" : "in";
+    return me.role === "member" || me.canEdit === false ? "no-access" : "in";
   } catch {
     return "stale";
   }

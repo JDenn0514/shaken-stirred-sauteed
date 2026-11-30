@@ -29,6 +29,11 @@ const PEOPLE: Record<string, Person> = {
   // "impostor" isn't on the list but has verified "linked"'s email on GitHub.
   linked: { id: 14, login: "linked", name: "Linked Owner", push: true },
   impostor: { id: 13, login: "impostor", name: "An Impostor", push: false, email: "linked@example.com" },
+  // For Google sign-in (google-sign-in.test.ts): "ownerGoogle" is on the list,
+  // with the email the fake Google's "ownerOnGoogle" has; "invitedStranger"
+  // isn't on the list, though its email is on the invite list.
+  ownerGoogle: { id: 15, login: "owner-google", name: "Owner Google", push: true },
+  invitedStranger: { id: 16, login: "invited-stranger", name: "Invited Stranger", push: false, email: "stranger-invited@example.com" },
 };
 // Tokens GitHub has stopped accepting (run out, or replaced by a refresh).
 const deadTokens = new Set<string>();

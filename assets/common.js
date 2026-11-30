@@ -42,8 +42,8 @@ window.SSS = (() => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
 
-  // The footer's "Sign in" / "Sign out" (docs/specs/recipe-editor-design.md,
-  // "Signing in"). The Worker sets a readable `signed-in` cookie on signing in,
+  // The footer's "Sign in with Google" and "Owner sign-in" / "Sign out"
+  // (docs/specs/recipe-editor-design.md, "Signing in"; multi-user-design.md). The Worker sets a readable `signed-in` cookie on signing in,
   // so pages know without asking the server. The real session is an HttpOnly
   // cookie only the Worker sees; a footer with data-who (the Add recipe page)
   // asks the Worker who's signed in, which also catches a hint that's out of date.
@@ -90,26 +90,35 @@ window.SSS = (() => {
     window.addEventListener(SIGNED_OUT, fn);
     window.addEventListener("storage", (e) => { if (e.key === SIGNED_OUT && e.newValue) fn(); });
   };
-  // Who's signed in ({ name, canEdit }), for a page with data-who on its
-  // footer; null when nobody is, or it couldn't be found out.
+  // Who's signed in ({ name, role, canEdit }: role "owner" or "member", and
+  // canEdit only for the owner), for a page with data-who on its footer; null
+  // when nobody is, or it couldn't be found out.
   let me = Promise.resolve(null);
   const ownerLinks = (on) => document.querySelectorAll("[data-signed-in]").forEach((a) => { a.hidden = !on; });
   ownerLinks(signedIn);
   const footer = document.querySelector(".site-footer");
   if (footer) {
     const el = (tag, props = {}, text = "") => Object.assign(document.createElement(tag), props, { textContent: text });
-    const signInLink = (text = "Sign in") => el("a", {
-      href: `/api/signin?return=${encodeURIComponent(location.pathname + location.search)}`,
-    }, text);
+    // Signing in comes back to this page. Members sign in with Google; the
+    // owner keeps GitHub, the Worker's default (docs/specs/multi-user-design.md).
+    const signInLink = (text, provider) => {
+      const query = new URLSearchParams(provider ? { provider } : {});
+      query.set("return", location.pathname + location.search);
+      return el("a", { href: `/api/signin?${query}` }, text);
+    };
     const status = el("p", { className: "footer-status", role: "status" });
     // What the site keeps about people (privacy.html), from every page.
     const privacy = () => el("a", { href: "privacy.html" }, "Privacy");
 
-    const showSignedOut = (text) => {
+    // Signed out: both ways in. After a sign-in that has run out ("Sign in
+    // again", on the owner's Add recipe page), only the owner's.
+    const showSignedOut = (again) => {
       ownerLinks(false);
-      const link = signInLink(text);
-      footer.replaceChildren(link, privacy(), status);
-      return link;
+      const links = again
+        ? [signInLink(again)]
+        : [signInLink("Sign in with Google", "google"), document.createTextNode(" · "), signInLink("Owner sign-in")];
+      footer.replaceChildren(...links, privacy(), status);
+      return links[0];
     };
     const showSignedIn = (who = "") => {
       ownerLinks(true);
@@ -143,9 +152,9 @@ window.SSS = (() => {
             return null;
           }
           if (!res.ok) return null;
-          const { name, canEdit } = await res.json();
-          showSignedIn(`Signed in as ${name}.${canEdit ? "" : " This account can't edit this site."}`);
-          return { name, canEdit };
+          const { name, role, canEdit } = await res.json();
+          showSignedIn(`Signed in as ${name}.${role === "owner" && !canEdit ? " This account can't edit this site." : ""}`);
+          return { name, role, canEdit };
         }).catch(() => null);
       }
     }

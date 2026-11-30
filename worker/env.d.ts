@@ -5,6 +5,9 @@ interface MoreEnv {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   BETTER_AUTH_SECRET: string;
+  // Google sign-in for members: the OAuth client in Google Cloud's console.
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
   // Set only by the tests, to wait less than 10 seconds for a slow site.
   FETCH_TIMEOUT_MS?: string;
 }

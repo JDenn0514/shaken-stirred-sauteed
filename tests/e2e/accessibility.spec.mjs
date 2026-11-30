@@ -201,7 +201,7 @@ const PAGES = [
   }, null, signedIn()],
   ["recipe intake signed in to an account that can't edit the site", "intake.html",
     (page) => expect(page.getByRole("contentinfo")).toContainText("This account can't edit this site."), null,
-    signedIn((page) => page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", canEdit: false } })))],
+    signedIn((page) => page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", role: "owner", canEdit: false } })))],
   ["index page after a sign-out that failed", "recipes.html", async (page) => {
     await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("contentinfo").getByRole("status")).not.toBeEmpty();
