@@ -185,5 +185,5 @@ import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-s
     });
   };
   load();
-  window.SSS.onSignOut(load);
+  window.SSS.onCookbookGone(load);
 }

@@ -11,7 +11,7 @@
 //   POST /api/signout               sign out
 // A member's own, which answer the owner 404 (src/cookbook.ts):
 //   GET  /api/cookbook              my cookbook: its recipes' index entries
-//   GET  /api/cookbook/<slug>       one of my recipes, with its version
+//   GET  /api/cookbook/<slug>       one recipe in my cookbook, with its version
 // The owner's own, which answer a member 404:
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // and saving (slice 6, src/recipes.ts):

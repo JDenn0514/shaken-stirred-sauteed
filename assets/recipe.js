@@ -195,7 +195,7 @@
   const source = mine ? import("./recipe-source.mjs") : null;
   let signedOut = false;
   if (mine) {
-    window.SSS.onSignOut(async () => {
+    window.SSS.onCookbookGone(async () => {
       signedOut = true;
       closeCook();
       history.replaceState(null, "", location.pathname + location.search);

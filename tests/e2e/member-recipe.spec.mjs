@@ -33,7 +33,7 @@ test.describe("a member's recipe page", () => {
     await signInAsMember(page, baseURL);
     await page.goto("recipe.html?mine=daiquiri");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
-    await expect(page.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Add to menu/ })).toHaveCount(0);
   });
 
@@ -148,6 +148,59 @@ test.describe("a session that has ended", () => {
       await page.goto(url);
       await expect.poll(() => left(page)).not.toMatch(/mine:|My Daiquiri/);
       expect(Object.keys(JSON.parse(await left(page)))).toContain("sss:progress:daiquiri");
+    });
+  }
+
+  // Another tab found out: this one takes the recipe off the screen, so a tick
+  // can't keep anything of it on the device again.
+  test("found out in another tab, an open member's recipe is taken off the screen", async ({ context, page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
+    const other = await context.newPage();
+    await other.route("**/api/cookbook", ended);
+    await other.goto("recipes.html");
+    await expect(page.getByText("Sign in to open the recipes in your cookbook.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
+  });
+
+  // The session and its hint cookie ran out while the phone was put away, so
+  // no page gets a 401: any page opened signed out forgets them instead.
+  for (const url of ["index.html", "recipe.html?r=daiquiri"]) {
+    test(`ran out unseen, ${url} forgets the cookbook's recipes when opened signed out`, async ({ page }) => {
+      await plant(page);
+      await page.goto(url);
+      await expect.poll(() => left(page)).not.toMatch(/mine:|My Daiquiri/);
+      expect(Object.keys(JSON.parse(await left(page)))).toContain("sss:progress:daiquiri");
+    });
+  }
+});
+
+// Back after Sign out: the browser can bring back a page exactly as it was
+// left (the back/forward cache), which didn't hear the Sign out. Shown again
+// signed out, it takes the member's things off the screen.
+test.describe("shown again from the back/forward cache after Sign out", () => {
+  const restored = async (page) => {
+    await page.context().clearCookies({ name: "signed-in" });
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  };
+
+  test("a member's recipe isn't shown", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
+    await restored(page);
+    await expect(page.getByText("Sign in to open the recipes in your cookbook.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
+  });
+
+  for (const [url, theirs] of [["recipes.html", "Paloma"], ["index.html", "Browse all 2 recipes"]]) {
+    test(`their cookbook isn't shown on ${url}`, async ({ page, baseURL }) => {
+      await signInAsMember(page, baseURL);
+      await page.goto(url);
+      await expect(page.getByText(theirs)).toBeVisible();
+      await restored(page);
+      await expect(page.getByText(theirs)).toHaveCount(0);
     });
   }
 });
