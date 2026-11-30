@@ -52,10 +52,11 @@ export function authOptions(env: AuthEnv, database: BetterAuthOptions["database"
       // the invite list. It runs before Better Auth makes the user ("create-user"),
       // so a refused sign-in leaves no row, and again on each later Google
       // sign-in ("sign-in"), so someone taken off the list can't come back.
-      // GitHub isn't checked here: its list is checked after the callback
-      // (onlyListed in index.ts), and the owner never needs an invite.
+      // GitHub is the one way past it: its list is checked after the callback
+      // (onlyListed in index.ts), and the owner never needs an invite. Any
+      // other way in, now or added later, needs the invite.
       async validateUserInfo({ user, source }) {
-        if (source.oauth?.providerId !== "google") return;
+        if (source.oauth?.providerId === "github") return;
         const db = env.DB;
         const ok = !!db && user.emailVerified === true && typeof user.email === "string" && (await invited(db, user.email));
         return ok ? undefined : { error: INVITE_ONLY_CODE, errorDescription: INVITE_ONLY };

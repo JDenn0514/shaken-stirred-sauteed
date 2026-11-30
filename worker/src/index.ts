@@ -208,6 +208,7 @@ const INVITE_ONLY_PAGE = `/api/auth/error?${new URLSearchParams({ error: INVITE_
 // as every other refused sign-in. Nothing was made.
 function notLinked(res: Response) {
   const to = res.headers.get("Location");
+  // Any base will do: it only lets a relative Location be read.
   if (!to || new URL(to, "https://x.test").searchParams.get("error") !== "account_not_linked") return res;
   return new Response(null, { status: 302, headers: { Location: INVITE_ONLY_PAGE } });
 }
@@ -238,7 +239,7 @@ function withHint(res: Response) {
 // adds whether they can edit (push access to the repo); a member has no
 // GitHub token and never reaches GitHub.
 async function me(auth: Auth, request: Request, env: Env, session: Session, role: Role) {
-  if (role === "member") return withHintFor(Response.json({ name: session.user.name, role }));
+  if (role === "member") return keepHint(Response.json({ name: session.user.name, role }));
   const token = await githubToken(auth, request);
   const repo = token && await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}`, {
     headers: {
@@ -253,11 +254,11 @@ async function me(auth: Auth, request: Request, env: Env, session: Session, role
     return Response.json({ error: "Couldn't reach GitHub. Try again in a minute." }, { status: 502 });
   }
   const canEdit = repo.ok && (await repo.json<{ permissions?: { push?: boolean } }>()).permissions?.push === true;
-  return withHintFor(Response.json({ name: session.user.name, role, canEdit }));
+  return keepHint(Response.json({ name: session.user.name, role, canEdit }));
 }
 
 // Keeps the hint for as long as the session lasts.
-function withHintFor(res: Response) {
+function keepHint(res: Response) {
   res.headers.append("Set-Cookie", hint(SESSION_DAYS * 24 * 60 * 60));
   return res;
 }
