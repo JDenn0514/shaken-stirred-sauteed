@@ -2,7 +2,9 @@
 // and keeping them in the URL, as plain data. assets/home.mjs draws what these
 // return and turns clicks into the changes at the bottom.
 
-// A state is { cat, q, sort, sel }: the section ("all" or a section key), the
+// A state is { book, cat, q, sort, sel }: whose recipes ("mine", a signed-in
+// member's cookbook, or "jacob", the public recipes; anyone else only has
+// Jacob's, whatever this says), the section ("all" or a section key), the
 // search, the sort ("az", "new" or "quick"), and the picks in each filter, as
 // { dimension key: [value keys, in the order picked] }.
 
@@ -26,13 +28,14 @@ function prune(sel, dims, cat) {
   return out;
 }
 
-// The state a URL like ?cat=cooking&cuisine=thai,mexican&q=&sort=new asks for.
+// The state a URL like ?book=jacob&cat=cooking&cuisine=thai,mexican&q=&sort=new asks for.
 export function readState(params, dims) {
+  const book = params.get("book") === "jacob" ? "jacob" : "mine";
   const sections = new Set(dims.flatMap((d) => d.sections));
   const cat = sections.has(params.get("cat")) ? params.get("cat") : "all";
   const sort = params.get("sort") in SORTS ? params.get("sort") : "az";
   const sel = Object.fromEntries(dims.map((d) => [d.key, (params.get(d.key) || "").split(",").filter(Boolean)]));
-  return { cat, q: (params.get("q") || "").trim(), sort, sel: prune(sel, dims, cat) };
+  return { book, cat, q: (params.get("q") || "").trim(), sort, sel: prune(sel, dims, cat) };
 }
 
 // Every word of the search is somewhere in the recipe's search text.
@@ -99,6 +102,7 @@ export function chips(dims, state) {
 // The URL's query for a state, without the "?": "" when it's as the page starts.
 export function toQuery(state, dims) {
   const p = new URLSearchParams();
+  if (state.book === "jacob") p.set("book", "jacob");
   if (state.cat !== "all") p.set("cat", state.cat);
   for (const d of dims) if (state.sel[d.key]?.length) p.set(d.key, state.sel[d.key].join(","));
   if (state.q) p.set("q", state.q);

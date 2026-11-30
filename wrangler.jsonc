@@ -24,8 +24,10 @@
     // "off" refuses /api/save and /api/delete: staging's only difference.
     "PUBLISHING": "on"
   },
-  // Sign-in's users, sessions and GitHub tokens. Its tables are made by the
-  // migrations in worker/migrations (README, "Hosting").
+  // Sign-in's users, sessions and GitHub tokens, the invite list, and members'
+  // cookbooks: "auth" in its name is from before it held cookbooks (D1 can't
+  // rename a database). Its tables are made by the migrations in
+  // worker/migrations (README, "Hosting").
   "d1_databases": [
     {
       "binding": "DB",

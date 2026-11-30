@@ -2,6 +2,7 @@
 // chips, and turns clicks into changes. What to show, and the URL, come from
 // assets/recipe-list.mjs.
 import * as L from "./recipe-list.mjs";
+import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-source.mjs";
 
 {
   const { CATEGORIES, esc, getJSON } = window.SSS;
@@ -11,10 +12,12 @@ import * as L from "./recipe-list.mjs";
     search: $("search"), tabs: $("tabs"), filters: $("filters"), active: $("active"),
     sort: $("sort"), count: $("count"), grid: $("grid"), empty: $("empty"),
     sheet: $("sheet"), sheetTitle: $("sheet-title"), sheetBody: $("sheet-body"), sheetDone: $("sheet-done"),
-    backdrop: $("backdrop"),
+    backdrop: $("backdrop"), whose: $("whose"), controls: $("controls"),
   };
 
   let recipes = [];
+  let book = "jacob";    // whose recipes are listed: "mine" (a member's cookbook) or "jacob"
+  let member = false;    // a member is signed in, so the page has the switch between the two
   let dims = [];         // vocabulary dimensions, in display order
   let openDim = null;    // dimension whose option panel is open
 
@@ -24,7 +27,8 @@ import * as L from "./recipe-list.mjs";
   let state = L.readState(new URLSearchParams(location.search), []);
 
   function syncURL() {
-    const qs = L.toQuery(state, dims);
+    // Only a member has a choice of whose recipes, so only their URL says.
+    const qs = L.toQuery(member ? state : { ...state, book: "mine" }, dims);
     history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
   }
 
@@ -92,8 +96,11 @@ import * as L from "./recipe-list.mjs";
     els.filters.querySelector(`[data-dim="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
-  // Cards are drawn by assets/recipe-view.js.
-  const card = (r) => window.SSSView.cardHTML(r, { onMenu: !!(window.SSSMenu && window.SSSMenu.has(r.slug)) });
+  // Cards are drawn by assets/recipe-view.js. The menu holds Jacob's recipes
+  // for now, so only theirs are marked as on it.
+  const card = (r) => book === "mine"
+    ? window.SSSView.cardHTML(r, { mine: true })
+    : window.SSSView.cardHTML(r, { onMenu: !!(window.SSSMenu && window.SSSMenu.has(r.slug)) });
 
   function render() {
     renderTabs();
@@ -103,7 +110,11 @@ import * as L from "./recipe-list.mjs";
     els.grid.innerHTML = list.map(card).join("");
     els.count.textContent = `${list.length} recipe${list.length === 1 ? "" : "s"}`;
 
-    if (recipes.length === 0) {
+    // An empty cookbook has nothing to search or filter: it says what to do first.
+    els.controls.hidden = book === "mine" && recipes.length === 0;
+    if (recipes.length === 0 && book === "mine") {
+      els.empty.innerHTML = emptyCookbookHTML("recipes.html");
+    } else if (recipes.length === 0) {
       els.empty.innerHTML = `<span class="big">🧑‍🍳</span>No recipes yet. Add one to the <code>recipes/</code> folder to get started.`;
     } else if (list.length === 0) {
       els.empty.innerHTML = `<span class="big">🔍</span>Nothing matches that. <a href="recipes.html">Clear filters</a>`;
@@ -147,17 +158,24 @@ import * as L from "./recipe-list.mjs";
   els.search.value = state.q;
   els.sort.value = state.sort;
 
-  Promise.all([getJSON("recipes/index.json"), getJSON("recipes/vocabulary.json")])
-    .then(([data, vocab]) => {
-      recipes = data;
+  // A member's cookbook, or Jacob's recipes (assets/recipe-source.mjs). Loaded
+  // again after Sign out, which takes a cookbook off the screen.
+  const load = () => Promise.all([loadRecipes(state.book), getJSON("recipes/vocabulary.json")])
+    .then(async ([loaded, vocab]) => {
+      ({ recipes, book, member } = loaded);
       dims = vocab.dimensions;
       state = L.readState(new URLSearchParams(location.search), dims);
+      els.whose.innerHTML = (member ? switchHTML(book, "recipes.html") : "") + noteHTML(loaded.note);
+      els.whose.hidden = !els.whose.innerHTML;
       render();
-      // Your menu, beside the recipes (or behind a button on a phone).
-      if (window.SSSMenuPeek) window.SSSMenuPeek.render($("menu-peek-host"), recipes);
+      // Your menu, beside the recipes (or behind a button on a phone). It
+      // holds Jacob's recipes for now (#114 brings the cookbook's).
+      if (window.SSSMenuPeek) window.SSSMenuPeek.render($("menu-peek-host"), book === "mine" ? await getJSON("recipes/index.json") : recipes);
     })
     .catch((err) => {
       els.empty.hidden = false;
       els.empty.textContent = `Couldn't load recipes (${err.message}).`;
     });
+  load();
+  window.SSS.onSignOut(() => { if (member) load(); });
 }
