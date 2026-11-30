@@ -19,7 +19,7 @@
     "test:worker": "npm test --workspace worker"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.0",
     "fast-check": "^4.10.2",
     "oxlint": "^1.93.0",
