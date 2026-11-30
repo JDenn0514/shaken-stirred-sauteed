@@ -1,0 +1,153 @@
+// A member's recipe on the recipe page and in cook mode
+// (docs/specs/multi-user-design.md, stories 26 to 29 and 54; issue #110). It
+// opens at its own address, recipe.html?mine=<slug>, which never opens Jacob's
+// recipe of the same name: the fake cookbook's "open" example is the member's
+// own "daiquiri", and the test recipes have Jacob's. The Worker's answers are
+// faked with its example answers (signInAsMember in fixtures.mjs).
+import { test, expect, signInAsMember, COOKBOOK } from "./fixtures.mjs";
+
+const mine = COOKBOOK.open.body.recipe;
+const cook = (page) => page.getByRole("region", { name: "Cook mode" });
+const next = (page) => cook(page).getByRole("button", { name: /^(Next step|Finish)$/ });
+const stepLabel = (page) => cook(page).getByTestId("step-label");
+const signOutAnswers = (page) => page.route("**/api/signout", (route) => route.fulfill({ json: { signedOut: true }, headers: { "Set-Cookie": "signed-in=; Path=/; Max-Age=0" } }));
+
+test.describe("a member's recipe page", () => {
+  test("shows their own recipe, with its notes and source, not Jacob's of the same name", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
+    await expect(page).toHaveTitle(`${mine.title} · Shaken, Stirred & Sautéed`);
+    await expect(page.getByText("Taste before you strain.")).toBeVisible();
+    await expect(page.getByText("Grandpa's notebook")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /White rum/ })).toBeVisible();
+    // Jacob's is still at its own address.
+    await page.goto("recipe.html?r=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Daiquiri");
+  });
+
+  // Editing a member's recipe comes with saving to the cookbook (#111), and
+  // the menu with the lineup on the cookbook (#114): until then, neither
+  // shows, so neither opens Jacob's recipe of the same name.
+  test("has no Edit or Add to menu yet", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
+    await expect(page.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Add to menu/ })).toHaveCount(0);
+  });
+
+  test("one that isn't in their cookbook says so", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=negroni");
+    await expect(page.getByText("Recipe not found.")).toBeVisible();
+  });
+
+  test("signed out, it asks you to sign in", async ({ page }) => {
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByText("Sign in to open the recipes in your cookbook.")).toBeVisible();
+    await expect(page.getByRole("contentinfo").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  });
+
+  test("without a connection, it says the cookbook couldn't be reached", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.route("**/api/cookbook/*", (route) => route.abort("internetdisconnected"));
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByText("Couldn't reach your cookbook. Check your connection and reload.")).toBeVisible();
+  });
+});
+
+test.describe("cooking a member's recipe", () => {
+  test("cook mode walks through it", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await page.getByRole("button", { name: "Start mixing" }).click();
+    await expect(stepLabel(page)).toHaveText("Step 1 of 3");
+    await next(page).click();
+    await expect(cook(page).getByTestId("instruction")).toHaveText("Shake hard with ice.");
+    await expect(page).toHaveURL(/recipe\.html\?mine=daiquiri#cook$/);
+  });
+
+  test("carries on when the connection drops once the recipe is open", async ({ page, baseURL, context }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Start mixing" }).click();
+    await next(page).click();
+    await cook(page).getByRole("button", { name: "Start 15 sec timer" }).click();
+    await expect(cook(page).getByRole("timer", { name: "Step 2" })).toBeVisible();
+    await next(page).click();
+    await expect(stepLabel(page)).toHaveText("Step 3 of 3");
+    await cook(page).getByRole("button", { name: "Close cook mode" }).click();
+    await expect(page.locator("ol.steps li.done")).toHaveCount(2);
+    await context.setOffline(false);
+  });
+
+  // Security: progress for a member's recipe is kept apart from Jacob's recipe
+  // of the same name, so neither shows the other's ticks.
+  test("its progress is its own, apart from Jacob's recipe of the same name", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await page.locator("ol.steps li", { hasText: "Chill the glass." }).click();
+    await expect(page.locator("ol.steps li.done")).toHaveCount(1);
+    await page.goto("recipe.html?r=daiquiri");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Daiquiri");
+    await expect(page.locator("ol.steps li.done")).toHaveCount(0);
+    await page.goto("recipe.html?mine=daiquiri");
+    await expect(page.locator("ol.steps li.done")).toHaveCount(1);
+  });
+});
+
+// Security: Sign out forgets everything kept on the device for a member's
+// recipe (its progress, the menu's answers about it, its timers), and takes
+// the recipe off the screen. Jacob's recipes' progress is a visitor's own, and stays.
+test("Sign out forgets a member's recipe on this device, and Jacob's progress stays", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await signOutAnswers(page);
+  await page.goto("recipe.html?r=daiquiri");
+  await page.locator("ol.steps li").first().click();
+  await page.goto("recipe.html?mine=daiquiri");
+  await page.evaluate(() => localStorage.setItem("sss:answers:mine:daiquiri", JSON.stringify({ ahead: true })));
+  await page.locator("ol.steps li", { hasText: "Chill the glass." }).click();
+  await page.getByRole("button", { name: "Start mixing" }).click();
+  await cook(page).getByRole("button", { name: "Start 15 sec timer" }).click();
+  await cook(page).getByRole("button", { name: "Close cook mode" }).click();
+
+  await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: mine.title })).toHaveCount(0);
+  await expect(page.getByText("Sign in to open the recipes in your cookbook.")).toBeVisible();
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  expect(kept).not.toMatch(/mine:|My Daiquiri/);
+  expect(Object.keys(JSON.parse(kept))).toContain("sss:progress:daiquiri");
+});
+
+// Security: a session the Worker has ended (expired, or taken off the invite
+// list) is a sign-out too, so what's kept about a member's recipes is
+// forgotten when a page finds out, as with the Sign out button.
+test.describe("a session that has ended", () => {
+  const kept = { "sss:progress:mine:daiquiri": JSON.stringify({ ing: [], steps: [0] }), "sss:progress:daiquiri": JSON.stringify({ ing: [], steps: [0] }),
+    "sss:timers": JSON.stringify([{ id: "t1", slug: "mine:daiquiri", title: "My Daiquiri", step: 1, cue: "", ends: null, left: 9000, total: 15000 }]) };
+  const plant = (page) => page.addInitScript((k) => {
+    if (sessionStorage.getItem("planted")) return;
+    for (const [key, value] of Object.entries(k)) localStorage.setItem(key, value);
+    sessionStorage.setItem("planted", "1");
+  }, kept);
+  const left = (page) => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  const ended = (route) => route.fulfill({ status: 401, json: { error: "Sign in first." }, headers: { "Set-Cookie": "signed-in=; Path=/; Max-Age=0" } });
+
+  for (const [where, url, api] of [
+    ["opening a member's recipe", "recipe.html?mine=daiquiri", "**/api/cookbook/*"],
+    ["listing the cookbook", "recipes.html", "**/api/cookbook"],
+    ["asking who's signed in", "intake.html", "**/api/me"],
+  ]) {
+    test(`found out ${where}, forgets the cookbook's recipes on this device`, async ({ page, baseURL }) => {
+      await signInAsMember(page, baseURL);
+      await page.route(api, ended);
+      await plant(page);
+      await page.goto(url);
+      await expect.poll(() => left(page)).not.toMatch(/mine:|My Daiquiri/);
+      expect(Object.keys(JSON.parse(await left(page)))).toContain("sss:progress:daiquiri");
+    });
+  }
+});

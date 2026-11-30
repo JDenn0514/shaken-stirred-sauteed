@@ -8,8 +8,12 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  // /api/ is the editor's sign-in and saving: always the network, never a copy.
-  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+  // /api/ is signing in, saving and members' cookbooks: always the network,
+  // never a copy. So is a member's recipe page (recipe.html?mine=<slug>), whose
+  // address names one of their recipes and which can't open without the
+  // network anyway: nothing of a member's is kept here after Sign out
+  // (tests/unit/service-worker.test.mjs).
+  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/") || url.searchParams.has("mine")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {

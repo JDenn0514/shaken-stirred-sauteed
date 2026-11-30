@@ -48,6 +48,8 @@ const PAGES = [
     await expect(cook(page).getByTestId("step-label")).toHaveText("Prep · Step 1 of 6");
   }],
   ["cocktail recipe", "recipe.html?r=daiquiri", (page) => expect(page.getByRole("heading", { level: 1 })).toBeVisible()],
+  // A member's own recipe (tests/e2e/member-recipe.spec.mjs): no Edit or menu button yet.
+  ["recipe page, a member's recipe", "recipe.html?mine=daiquiri", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("My Daiquiri"), null, member()],
   ["cook mode, before you start", "recipe.html?r=lemon-bars", async (page) => {
     await page.getByRole("button", { name: "Start baking" }).click();
     await expect(cook(page).getByRole("heading", { name: "Before you start" })).toBeVisible();

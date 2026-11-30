@@ -53,9 +53,20 @@ window.SSS = (() => {
   // footer. The hint holds no secret; the editor checks the real sign-in itself.
   const hinted = () => /(?:^|;\s*)signed-in=1(?:;|$)/.test(document.cookie);
   const signedIn = hinted();
+  // A member's recipe (in their cookbook, opened at recipe.html?mine=<slug>) is
+  // kept on the device by its id, "mine:<slug>": its progress
+  // ("sss:progress:mine:<slug>"), the menu's answers about it and its timers.
+  // No public recipe's slug has a ":", so the two never share what's kept.
+  const MINE = "mine:";
+  const cookbookId = (slug) => MINE + slug;
+  const isCookbookId = (id) => String(id).startsWith(MINE);
+  // The page a recipe's id opens.
+  const recipeHref = (id) => (isCookbookId(id) ? `recipe.html?mine=${encodeURIComponent(id.slice(MINE.length))}` : `recipe.html?r=${encodeURIComponent(id)}`);
+
   // Signing out forgets what was being edited on this device (the editor's
-  // drafts and the intake's review), so the next person on a shared phone
-  // doesn't find it. A visitor's own things (lineup, progress, timers) stay.
+  // drafts and the intake's review), and everything kept about a member's
+  // recipes, so the next person on a shared phone doesn't find it. A visitor's
+  // own things (lineup, progress and timers for Jacob's recipes) stay.
   // Then it tells the pages that keep them, in this tab and the others
   // (through a "storage" event), so an open editor doesn't write its draft back.
   const SIGNED_OUT = "sss:signed-out";
@@ -77,7 +88,19 @@ window.SSS = (() => {
     }
   }))];
   const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+  // Also when a page finds the Worker has ended the session (a 401): it may
+  // have run out, or the member been taken off the invite list.
+  const forgetCookbook = () => {
+    try {
+      for (const key of Object.keys(localStorage)) if (/^sss:(progress|answers):/.test(key) && isCookbookId(key.replace(/^sss:\w+:/, ""))) localStorage.removeItem(key);
+      const timers = JSON.parse(localStorage.getItem("sss:timers") || "[]");
+      if (Array.isArray(timers) && timers.some((t) => isCookbookId(t?.slug))) {
+        localStorage.setItem("sss:timers", JSON.stringify(timers.filter((t) => !isCookbookId(t?.slug))));
+      }
+    } catch {}
+  };
   const forgetEditing = () => {
+    forgetCookbook();
     try {
       for (const key of editingKeys()) localStorage.removeItem(key);
       localStorage.setItem(SIGNED_OUT, String(Date.now()));
@@ -148,6 +171,7 @@ window.SSS = (() => {
         me = fetch("/api/me", { cache: "no-store" }).then(async (res) => {
           if (res.status === 401) {
             document.cookie = "signed-in=; Path=/; Max-Age=0";
+            forgetCookbook();
             showSignedOut("Sign in again");
             return null;
           }
@@ -199,5 +223,5 @@ window.SSS = (() => {
     return { steps, differs };
   }
 
-  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut };
+  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, cookbookId, recipeHref, forgetCookbook };
 })();
