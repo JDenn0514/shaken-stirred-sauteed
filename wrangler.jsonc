@@ -13,6 +13,7 @@
   // Better Auth (sign-in) needs Node's AsyncLocalStorage.
   "compatibility_flags": ["nodejs_compat"],
   // Not secret. The secrets (GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
   // BETTER_AUTH_SECRET) are set in Cloudflare's dashboard, never here.
   "vars": {
     "SITE_URL": "https://shaken-stirred-sauteed.com",

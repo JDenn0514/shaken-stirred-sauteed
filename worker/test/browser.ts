@@ -1,5 +1,6 @@
 // A browser for the Worker's tests: cookies kept between requests, and
-// signing in through the fake GitHub (fake-github.ts).
+// signing in through the fake GitHub (fake-github.ts) or Google (fake-google.ts).
+import { env } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { expect } from "vitest";
 
@@ -52,4 +53,19 @@ export async function signIn(as = "jacob", page = "/recipe.html?r=lemon-bars") {
   const toGitHub = new URL(start.headers.get("Location")!);
   const back = await b.fetch(`/api/auth/callback/github?code=${as}&state=${toGitHub.searchParams.get("state")}`);
   return { b, start, toGitHub, back };
+}
+
+// Signs in as one of the fake Google's people (fake-google.ts), starting on `page`.
+export async function signInWithGoogle(as: string, page = "/recipe.html?r=lemon-bars") {
+  const b = browser();
+  const start = await b.fetch(`/api/signin?provider=google&return=${encodeURIComponent(page)}`);
+  expect(start.status).toBe(302);
+  const toGoogle = new URL(start.headers.get("Location")!);
+  const back = await b.fetch(`/api/auth/callback/google?code=${as}&state=${toGoogle.searchParams.get("state")}`);
+  return { b, start, toGoogle, back };
+}
+
+// Puts an address on the invite list, as the owner does by hand for now.
+export async function invite(email: string) {
+  await env.DB.prepare(`insert into "invite" ("email", "invitedAt") values (?, ?)`).bind(email.toLowerCase(), new Date().toISOString()).run();
 }

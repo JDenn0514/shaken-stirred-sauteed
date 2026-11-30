@@ -379,7 +379,7 @@ test.describe("the intake's Finish", () => {
 
   test("signed in to an account that can't edit, there's no editor, only Copy", async ({ page, baseURL }) => {
     await signIn(page, baseURL);
-    await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", canEdit: false } }));
+    await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", role: "owner", canEdit: false } }));
     await ready(page);
     await expect(finish(page)).toContainText("This account can't edit this site, so it can't save here.");
     await expect(finish(page).getByRole("link", { name: "Continue in the editor" })).toHaveCount(0);
