@@ -1,8 +1,26 @@
 #!/bin/sh
-# Runs the quick checks before every push: lint, the type check, links, recipes and the recipe
-# checker tests (npm run check). Takes a few seconds; the browser tests are left
-# to CI. Turned on by `npm install`. To skip it once: git push --no-verify
-npm run --silent check || {
-  echo "pre-push: a check failed, so nothing was pushed. Fix it, or skip once with git push --no-verify." >&2
+# Runs the quick checks before every push: lint, the type check, links, recipes,
+# the file check and the recipe checker tests (npm run check), then gitleaks on
+# the commits being pushed. Takes a few seconds; the browser tests are left to
+# CI. Turned on by `npm install`.
+npm run --silent check </dev/null || {
+  echo "pre-push: a check failed, so nothing was pushed. Fix it and push again." >&2
   exit 1
 }
+command -v gitleaks >/dev/null 2>&1 || {
+  echo "pre-push: gitleaks isn't installed, so nothing was pushed. Install it with: brew install gitleaks" >&2
+  exit 1
+}
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a branch
+  if [ "$remote_sha" = "$zero" ]; then
+    range="$local_sha --not --remotes" # a new branch: what no remote has yet
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  gitleaks git --redact --no-banner --log-level=warn --log-opts="$range" || {
+    echo "pre-push: gitleaks found what looks like a secret in a commit being pushed, so nothing was pushed. Take it out of history before pushing; if it's not a secret, add its fingerprint to .gitleaksignore." >&2
+    exit 1
+  }
+done

@@ -8,6 +8,10 @@ A phone-first recipe site: plain HTML, CSS and JavaScript modules with no build 
 - When the same check still fails after three attempts at a fix, stop and tell me what fails, what you tried, and what you think is wrong. A fourth guess usually makes it worse.
 - Before opening a PR, have a subagent with fresh context review the diff against `REVIEW.md`, and fix or answer each Important finding.
 
+## Branches
+
+Site code goes into `develop` (or the feature's `feature/<name>` branch), not `main`: a release PR brings `develop` to `main` once it's tried on staging and checked for security. Recipes, docs, tests and CI go straight to `main`, as does a fix labelled `hotfix`. The README's "Branches and releases" has the rest; CI checks it.
+
 ## Checks over sentences
 
 When a rule can be checked by a machine, write the check (a lint rule, a test, a hook) rather than a sentence here, and let its error message explain the fix. Written rules are for judgement calls. When a mistake shows up a second time, turn it into a check.
@@ -16,6 +20,7 @@ Checks that run on their own, so you know where a block comes from:
 
 - When you end a turn with changes, a hook runs lint, the link checker and the recipe checker, and hands back what fails.
 - Pushing with `--no-verify` is blocked: fix what the pre-push checks find.
+- Committing runs a pre-commit hook: files that must never be committed or published, and gitleaks. Reading `.env*`, `.dev.vars*` or key files is blocked.
 - A browser test run stops if another one is already running on this Mac. Wait for it; it may be another session's.
 
 ## Agent skills

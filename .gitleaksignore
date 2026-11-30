@@ -1,0 +1,1 @@
+# Findings gitleaks may skip, one fingerprint a line, each with a comment saying why it isn't a secret.

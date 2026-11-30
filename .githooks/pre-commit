@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs before every commit, on what's being committed: files that must never be
+# committed (secrets, keys, database copies, security findings) and files the
+# site would publish by mistake (scripts/check-files.mjs), then gitleaks for
+# secrets inside files. Every pushed branch is public, so a secret has to be
+# stopped before it's in history (ADR 0006). Turned on by `npm install`.
+node scripts/check-files.mjs --staged || {
+  echo "pre-commit: nothing was committed. Fix what's listed above." >&2
+  exit 1
+}
+command -v gitleaks >/dev/null 2>&1 || {
+  echo "pre-commit: gitleaks isn't installed, so nothing was committed. Install it with: brew install gitleaks" >&2
+  exit 1
+}
+gitleaks git --pre-commit --staged --redact --no-banner --log-level=warn || {
+  echo "pre-commit: gitleaks found what looks like a secret, so nothing was committed. Take it out of the file (keep secrets in .dev.vars or Cloudflare's dashboard). If it's not a secret, add its fingerprint to .gitleaksignore." >&2
+  exit 1
+}

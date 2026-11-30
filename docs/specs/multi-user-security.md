@@ -34,8 +34,10 @@ The questions this section was written around were decided on 2026-11-21; the de
 
 ## Checking the whole
 
-- **Every PR** that touches the Worker, sign-in or what's saved goes through the security section of `REVIEW.md`.
-- **Before launch:** a full run of the `security-audit` skill, repeated until a run finds nothing new, with a different model checking its findings. Its reports stay outside this repo, which is public.
+- **Every PR** that touches the Worker, sign-in or what's saved goes through the security section of `REVIEW.md`, and its description has a "Security surface" section saying what it changes (CI checks: `scripts/check-pr.mjs`). A `hotfix` into `main` too.
+- **Every release** from `develop` to `main` (ADR 0006) starts its audit from the release's security surface: what `scripts/surface-report.mjs` finds in the diff (routes, tables, settings, headers, published files, dependencies, HTML writes) and each PR's section.
+- **Always, on every branch:** the pre-commit and pre-push hooks and CI refuse files that must never be committed and files published by mistake (`scripts/check-files.mjs`), and run gitleaks for secrets, since every pushed branch is public. A Claude hook (`.claude/hooks/no-secret-files.mjs`) keeps `.env*`, `.dev.vars*` and key files out of Claude's context.
+- **Before launch,** on staging before the release: a full run of the `security-audit` skill, repeated until a run finds nothing new, with a different model checking its findings. Its reports stay outside this repo, which is public.
 - **Each confirmed finding** gets a test that fails before its fix.
 - **Trail of Bits' plugins** (pinned in `.claude/settings.json`) do the narrower checks. Each is triggered where it can't be missed, not from here:
   - `/differential-review:diff-review` on every PR that touches the Worker, sign-in or what's saved: `REVIEW.md`'s security section, which the pre-PR review reads.

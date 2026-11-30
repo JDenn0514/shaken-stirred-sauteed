@@ -7,6 +7,8 @@
 .githooks
 .claude
 .gitignore
+.gitleaksignore
+skills-lock.json
 .nojekyll
 .oxlintrc.json
 .wrangler
@@ -30,6 +32,7 @@ moved
 README.md
 CLAUDE.md
 REVIEW.md
+GLOSSARY.md
 # The site's own licence. Not every LICENSE: assets/vendor/'s are served with
 # the files they cover.
 /LICENSE

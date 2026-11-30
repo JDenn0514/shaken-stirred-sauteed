@@ -1,6 +1,6 @@
 # Reviewing a change
 
-What matters in this repo, for anyone reviewing a diff (a person, `/code-review`, or a subagent). PRs here usually merge once CI passes, so this review is often the only one.
+What matters in this repo, for anyone reviewing a diff (a person, `/code-review`, or a subagent). PRs into `develop` or a feature branch usually merge once CI passes, so this review is often the only one before the release's security check (ADR 0006). A `hotfix` into `main` skips the release, so review it as if it were one.
 
 ## What failure looks like here
 
