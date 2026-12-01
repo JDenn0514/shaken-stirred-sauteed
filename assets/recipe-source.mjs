@@ -1,22 +1,31 @@
-// Where the welcome and recipes pages get their list of recipes
-// (docs/specs/multi-user-design.md, "The pages"): Jacob's public recipes
-// (recipes/index.json) for a visitor, the owner, or a member browsing Jacob's;
-// a signed-in member's own cookbook (GET /api/cookbook, worker/src/cookbook.ts)
-// otherwise. The pages draw what comes back and don't care where it came from.
+// Where the pages get their recipes (docs/specs/multi-user-design.md, "The
+// pages"): the welcome and recipes pages' list is Jacob's public recipes
+// (recipes/index.json) for a visitor, the owner, or a member browsing Jacob's,
+// and a signed-in member's own cookbook (GET /api/cookbook, worker/src/cookbook.ts)
+// otherwise; the recipe page opens one of a member's recipes
+// (GET /api/cookbook/<slug>) at its own address, recipe.html?mine=<slug>. The
+// pages draw what comes back and don't care where it came from.
 //
 // A cookbook is kept in memory only, for as long as the page is open: never
 // in localStorage, sessionStorage or the service worker's cache (sw.js leaves
-// /api/ alone), so nothing of a member's is left on a shared phone after
-// Sign out, and the pages load their list again when someone signs out
-// (window.SSS.onSignOut), which takes it off the screen. Anything a later
-// step keeps on the device goes under a key Sign out forgets (editingKeys in
-// assets/common.js).
+// /api/ and ?mine= pages alone), so nothing of a member's is left on a shared
+// phone after Sign out, and the pages load their list again when someone signs
+// out (window.SSS.onSignOut), which takes it off the screen. What's kept on the
+// device about a member's recipe (its progress, timers and the menu's answers)
+// goes under its id, "mine:<slug>", which Sign out forgets and no public
+// recipe's slug can be (cookbookId and forgetCookbook in assets/common.js).
 
 const { esc, getJSON } = window.SSS;
 // Read when asked, not once: Sign out clears it while the page is open.
 const signedIn = () => /(?:^|;\s*)signed-in=1(?:;|$)/.test(document.cookie);
 
 const UNREACHABLE = "Couldn't reach your cookbook, so these are Jacob's recipes. Check your connection and reload.";
+export const SIGN_IN = "Sign in to open the recipes in your cookbook.";
+
+// The Worker answered 401: the session has ended (run out, or taken off the
+// invite list), and it has cleared the hint cookie. That's a sign-out too, so
+// what's kept about the cookbook's recipes is forgotten.
+const ended = () => window.SSS.forgetCookbook();
 
 // The recipes to list, for `book` ("mine" or "jacob", from the page's URL):
 // { member, book, recipes, note }. `member` is whether a member is signed in,
@@ -38,6 +47,7 @@ export async function loadRecipes(book) {
   }
   // 404: the owner, who has no cookbook. 401: signed out after all (the
   // Worker has cleared the hint cookie with its answer).
+  if (res.status === 401) ended();
   if (res.status === 404 || res.status === 401) return jacobs(false);
   if (!res.ok) return jacobs(false, book === "jacob" ? "" : UNREACHABLE);
   const cookbook = await res.json();
@@ -58,3 +68,25 @@ export const noteHTML = (note) => (note ? `<p class="whose-note" role="status">$
 // (on `page`, the page it's shown on).
 export const emptyCookbookHTML = (page) => `<span class="big">🧑‍🍳</span>Your cookbook is empty.
   <a href="intake.html">Add a recipe</a> or <a href="${esc(page)}?book=jacob">Browse Jacob's recipes</a>`;
+
+// One of a signed-in member's recipes: { recipe } or, when it can't be
+// opened, { error } saying why. Kept in memory by the page that opened it, so
+// cook mode carries on if the connection drops afterwards.
+export async function openRecipe(slug) {
+  if (!signedIn()) return { error: SIGN_IN };
+  let res;
+  try {
+    res = await fetch(`/api/cookbook/${encodeURIComponent(slug)}`, { cache: "no-store" });
+  } catch {
+    return { error: "Couldn't reach your cookbook. Check your connection and reload." };
+  }
+  // 401: signed out after all (the Worker has cleared the hint cookie). 404:
+  // not in their cookbook, or the owner, who has none.
+  if (res.status === 401) {
+    ended();
+    return { error: SIGN_IN };
+  }
+  if (res.status === 404) return { error: "Recipe not found." };
+  const recipe = res.ok ? await res.json().then((body) => body.recipe, () => null) : null;
+  return recipe ? { recipe } : { error: "Couldn't open your recipe. Try again in a minute." };
+}

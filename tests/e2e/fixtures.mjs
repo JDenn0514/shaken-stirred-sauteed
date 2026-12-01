@@ -309,12 +309,19 @@ export async function signIn(page, baseURL) {
 export const COOKBOOK = JSON.parse(readFileSync(new URL("../contract/cookbook.json", import.meta.url), "utf8"));
 
 // Signed in as a member, whose cookbook answers as one of COOKBOOK's examples
-// ("list", two recipes, or "empty").
+// ("list", two recipes, or "empty"). Opening one recipe answers as the "open"
+// example (their own "daiquiri", not Jacob's) for its address, and as
+// "missing" for any other.
 export async function signInAsMember(page, baseURL, example = "list") {
   const { status, body } = COOKBOOK[example];
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
   await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Member", role: "member" } }));
   await page.route("**/api/cookbook", (route) => route.fulfill({ status, json: body }));
+  await page.route("**/api/cookbook/*", (route) => {
+    const { pathname } = new URL(route.request().url());
+    const answer = COOKBOOK.open.request === `GET ${pathname}` ? COOKBOOK.open : COOKBOOK.missing;
+    return route.fulfill({ status: answer.status, json: answer.body });
+  });
 }
 
 // Puts dishes on the menu before the page loads: onMenu(page, ["roast-chicken"])

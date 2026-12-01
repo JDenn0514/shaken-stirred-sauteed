@@ -45,4 +45,4 @@ function load() {
   }).catch(() => {});
 }
 load();
-window.SSS.onSignOut(load);
+window.SSS.onCookbookGone(load);

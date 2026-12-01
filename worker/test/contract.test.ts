@@ -13,7 +13,7 @@ type Example = { request: string; as?: "owner" | "member"; recipes?: Record<stri
 const examples = Object.entries(contract).filter(([name]) => !name.startsWith("_")) as [string, Example][];
 
 describe("the cookbook's example answers", () => {
-  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner"]));
+  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "missing"]));
 
   for (const [name, example] of examples) {
     it(`${name}: ${example.request} answers as the example says`, async () => {

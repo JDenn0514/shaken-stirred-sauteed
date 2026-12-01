@@ -11,3 +11,12 @@ export async function listCookbook(env: Env, userId: string): Promise<IndexEntry
   const { results } = await env.DB.prepare(`select "entry" from "recipe" where "userId" = ?`).bind(userId).all<{ entry: string }>();
   return results.map((row) => JSON.parse(row.entry) as IndexEntry).sort(checks.byTitle);
 }
+
+// One of a member's recipes, with its version (which goes up on every save),
+// or null when they have none by that name. Someone else's recipe with that
+// name is never read, so it looks the same as one that doesn't exist.
+export async function openRecipe(env: Env, userId: string, slug: string) {
+  const row = await env.DB.prepare(`select "recipe", "version" from "recipe" where "userId" = ? and "slug" = ?`)
+    .bind(userId, slug).first<{ recipe: string; version: number }>();
+  return row ? { slug, recipe: JSON.parse(row.recipe) as unknown, version: row.version } : null;
+}

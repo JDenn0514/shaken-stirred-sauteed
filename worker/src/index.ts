@@ -11,6 +11,7 @@
 //   POST /api/signout               sign out
 // A member's own, which answer the owner 404 (src/cookbook.ts):
 //   GET  /api/cookbook              my cookbook: its recipes' index entries
+//   GET  /api/cookbook/<slug>       one recipe in my cookbook, with its version
 // The owner's own, which answer a member 404:
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // and saving (slice 6, src/recipes.ts):
@@ -23,7 +24,7 @@ import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAut
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
-import { listCookbook } from "./cookbook.ts";
+import { listCookbook, openRecipe } from "./cookbook.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 
 // The readable cookie that tells the site's pages someone is signed in, so
@@ -93,10 +94,15 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
 
   // A member's cookbook. The owner has none (the public recipes are theirs),
   // so it answers them 404, as the owner's routes below answer a member.
-  if (url.pathname === "/api/cookbook") {
+  const mine = /^\/api\/cookbook(?:\/([^/]+))?$/.exec(url.pathname);
+  if (mine) {
     if (role !== "member") return Response.json({ error: "Not found" }, { status: 404 });
     if (request.method !== "GET") return notAllowed("GET");
-    return Response.json(await listCookbook(env, session.user.id));
+    if (mine[1] === undefined) return Response.json(await listCookbook(env, session.user.id));
+    // Someone else's recipe answers as one that isn't there (security rule 2).
+    const slug = decoded(mine[1]);
+    const found = isSlug(slug) ? await openRecipe(env, session.user.id, slug) : null;
+    return found ? Response.json(found) : Response.json({ error: "There's no recipe with that name in your cookbook." }, { status: 404 });
   }
 
   // Everything below is the owner's. A member gets 404, as for a page that
