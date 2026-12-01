@@ -73,9 +73,9 @@ export async function invite(email: string) {
 }
 
 // Puts recipes straight into a member's cookbook (slug -> recipe), each with
-// its index entry made by the same code as recipes/index.json. Until saving to
-// a cookbook exists (docs/specs/multi-user-design.md, build order), this is
-// how a cookbook gets recipes in the tests.
+// its index entry made by the same code as recipes/index.json, at version 1.
+// Unchecked, so a test can set up a cookbook in one step whatever's in it;
+// POST /api/cookbook/save is how a member's recipes really get there.
 export async function putRecipes(email: string, recipes: Record<string, Recipe>) {
   const user = await env.DB.prepare(`select "id" from "user" where "email" = ?`).bind(email.toLowerCase()).first<{ id: string }>();
   if (!user) throw new Error(`No user with the email ${email}: sign them in first.`);

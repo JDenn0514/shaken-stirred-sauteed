@@ -26,14 +26,14 @@ test.describe("a member's recipe page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Daiquiri");
   });
 
-  // Editing a member's recipe comes with saving to the cookbook (#111), and
-  // the menu with the lineup on the cookbook (#114): until then, neither
-  // shows, so neither opens Jacob's recipe of the same name.
-  test("has no Edit or Add to menu yet", async ({ page, baseURL }) => {
+  // Edit opens the member's own recipe, never Jacob's of the same name
+  // (member-saving.spec.mjs). The menu comes with the lineup on the cookbook
+  // (#114): until then it doesn't show.
+  test("has Edit for their own recipe, and no Add to menu yet", async ({ page, baseURL }) => {
     await signInAsMember(page, baseURL);
     await page.goto("recipe.html?mine=daiquiri");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
-    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveAttribute("href", "edit.html?mine=daiquiri");
     await expect(page.getByRole("button", { name: /Add to menu/ })).toHaveCount(0);
   });
 

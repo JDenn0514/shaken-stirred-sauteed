@@ -17,11 +17,12 @@
 // its first Save publishes it as a new file; from then on it's edited like any
 // other recipe.
 //
-// The recipe is loaded from main through the Worker (GET /api/recipe/<slug>),
-// with its file's version. Save sends it back with that version (POST
-// /api/save), and the Worker publishes it, or refuses if the file changed since
+// The recipe is loaded with its version, and Save sends it back with that
+// version: the Worker saves it, or refuses if it changed since
 // (docs/specs/recipe-editor-plan.md, slice 6). Delete asks you to type the
-// recipe's name, and is off while another recipe links to it.
+// recipe's name, and is off while another recipe links to it. Where it's
+// loaded from and saved to is assets/edit-store.mjs: main, for the owner
+// (edit.html?r=<slug>), or a member's own cookbook (edit.html?mine=<slug>).
 import * as M from "./edit-model.mjs";
 import { explain } from "./edit-words.mjs";
 import { numbering } from "./edit-numbers.mjs";
@@ -34,6 +35,7 @@ import { lineupFold as foldHTML } from "./edit-fold.mjs";
 import { labelled, field, select, check, act, formButtons } from "./edit-html.mjs";
 import { originalHTML, stepNotesHTML, ingredientNotesHTML, guessHTML, reviewAction, tickHTML, AMOUNTS } from "./import-view.mjs";
 import { reviewOf, recipeToSave, slugOf, toKeep, fromKept, amountsToCheck } from "../tools/intake/review.mjs";
+import { storeFor } from "./edit-store.mjs";
 
 const { CATEGORIES, esc, getJSON, stepOrder, totalMinutes, signedIn: hinted, onSignOut } = window.SSS;
 const { recipePageHTML, cardHTML } = window.SSSView;
@@ -54,19 +56,23 @@ WIDE.addEventListener("change", () => {
 });
 const skipNav = document.getElementById("skip-links");
 const params = new URLSearchParams(location.search);
-let slug = params.get("r") || "";
+// edit.html?mine=<slug> is one of a member's recipes; ?r=<slug> one of Jacob's.
+const opening = params.has("mine") ? "mine" : "r";
+let slug = params.get(opening) || "";
+// Where the recipe is loaded from and saved to, once it's known who's signed in.
+let store = storeFor("owner");
 let fresh = !slug && params.has("new"); // a new recipe, from the intake, not saved yet
 // A recipe started from scratch (edit.html?new=cooking) is kept under its
 // section's own key, never the intake's, so an import in progress is left alone.
 let scratch = M.SECTIONS.includes(params.get("new")) ? params.get("new") : null;
-const draftKey = () => (scratch ? `sss:new:${scratch}` : `sss:draft:${slug}`);
+const draftKey = () => (scratch ? `sss:new:${scratch}` : store.draftKey(slug));
 const KEPT_REVIEW = "sss:intake";      // the intake's review, which a new recipe is
 
 let original = null;   // the recipe as it is on the site (loaded, or last saved)
-let version = null;    // its file's version on main (git's blob SHA), sent with Save and Delete
+let version = null;    // its version (git's blob SHA on main, or a cookbook's number), sent with Save and Delete
 let recipe = null;     // the recipe being edited
 let vocab = null;      // recipes/vocabulary.json
-let index = [];        // recipes/index.json
+let index = [];        // the recipes it's saved among: recipes/index.json, or a member's cookbook
 let editing = null;    // the part open for editing: "about", "ing:3", "step:2", "group:steps:0", "new-group:ingredients"
 let opened = null;     // how it was when it opened, for Cancel: { before, added, back } (see openLine)
 let prepFirst = true;  // which order the preview shows steps in, when the recipe has both
@@ -98,6 +104,7 @@ function gate(title, text) {
   root.innerHTML = `<h1>${esc(title)}</h1><p class="lede">${esc(text)}</p>`;
 }
 
+// "out", "stale" (the sign-in has run out), "no-access", "owner" or "member".
 async function signedIn() {
   // The readable hint cookie says a sign-in happened; /api/me says whether it still holds.
   if (!hinted) return "out";
@@ -105,17 +112,16 @@ async function signedIn() {
     const res = await fetch("/api/me", { cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return "stale";
     // /api/me: { name, role, canEdit }, canEdit being the owner's push access
-    // to the site's repo. A member has their own cookbook, not this editor's
-    // saving, until multi-user step 5.
+    // to the site's repo. A member edits their own cookbook.
     const me = await res.json().catch(() => ({}));
-    return me.role === "member" || me.canEdit === false ? "no-access" : "in";
+    if (me.role === "member") return "member";
+    return me.canEdit === false ? "no-access" : "owner";
   } catch {
     return "stale";
   }
 }
 
 const signInHere = () => `/api/signin?return=${encodeURIComponent(location.pathname + location.search)}`;
-const KEPT = "Your changes are kept in this browser.";
 
 // --- Drafts ----------------------------------------------------------------------------
 
@@ -157,9 +163,8 @@ function checks() {
   const links = checkLinks(patchIndex(index, name, indexEntry(name, recipe, vocab)))
     .filter((e) => e.startsWith(mine) || (e.startsWith("recipe links loop:") && e.split(/ → |: /).includes(name)))
     .map((e) => (e.startsWith(mine) ? e.slice(mine.length) : e));
-  // A new recipe can't take the name of one already on the site.
-  const taken = fresh && index.some((e) => e.slug === name)
-    ? [`There's already a recipe called recipes/${name}.json: give this one another "title", or open that one in the editor to change it.`] : [];
+  // A new recipe can't take the name of one already there.
+  const taken = fresh && index.some((e) => e.slug === name) ? [store.taken(name)] : [];
   return { errors: [...taken, ...errors, ...links], warnings };
 }
 
@@ -327,7 +332,7 @@ function draw() {
     ${offer ? `<section class="edit-note" aria-labelledby="draft-h">
       <h2 id="draft-h">Unsaved changes</h2>
       <p>${scratch ? `You started this recipe on ${esc(new Date(offer.at).toLocaleString())} and didn't save it. Discard it to start again from a blank sheet.`
-        : `You changed this recipe on ${esc(new Date(offer.at).toLocaleString())} and didn't save. Editing it now starts from the recipe as it is on the site.`}</p>
+        : `You changed this recipe on ${esc(new Date(offer.at).toLocaleString())} and didn't save. Editing it now starts from the recipe as it is ${store.where}.`}</p>
       ${changeList(whatChanged(original, offer.recipe))}
       ${offer.base && offer.base !== version ? `<p><strong>The recipe has been saved since you made these changes</strong>, on another device or in another tab. If you bring them back, Save will stop and say so rather than replace what was saved.</p>` : ""}
       <div class="edit-row">
@@ -338,7 +343,7 @@ function draw() {
     <div class="edit-bar" role="region" aria-label="Editing">
       <div class="edit-name">
         <p class="edit-title">${esc(recipe.title || (fresh ? "New recipe" : slug))}</p>
-        <p class="edit-kicker">${fresh ? `New recipe · ${name ? `will be saved as <code>recipes/${esc(name)}.json</code>` : "give it a title, and its file name is made from it"}`
+        <p class="edit-kicker">${fresh ? `New recipe · ${name ? store.savedAs(name) : store.unnamed}`
           : `Editing · ${esc(CATEGORIES[recipe.category]?.label || recipe.category || "")}`}</p>
       </div>
       <div class="edit-state">
@@ -370,11 +375,11 @@ function draw() {
   root.querySelector("[data-status-slot]").replaceWith(statusLine);
   const said = errors.length ? `Fix ${errors.length === 1 ? "the problem" : `the ${errors.length} problems`} below to save.`
     : status?.saving ? "Saving…"
-    : status?.published ? `Published. The site updates in a minute or two. <a href="recipe.html?r=${encodeURIComponent(slug)}">See ${esc(status.published)} on the site</a>`
+    : status?.published ? store.saved(slug, status.published)
     : note ? esc(note)
     : !unsaved() ? ""
-    : scratch ? "Give it a title, its ingredients and its steps, then save it to the site."
-    : fresh ? "Fix what was read wrong, check the guesses against the original, then save it to the site." : "";
+    : scratch ? `Give it a title, its ingredients and its steps, then ${store.saveTo}.`
+    : fresh ? `Fix what was read wrong, check the guesses against the original, then ${store.saveTo}.` : "";
   if (statusLine.innerHTML !== said) statusLine.innerHTML = said;
   decorate(root.querySelector(".edit-preview"), errors, showPrepFirst);
   root.querySelectorAll(".edit-card a[href]").forEach((a) => { a.tabIndex = -1; a.setAttribute("aria-disabled", "true"); });
@@ -824,7 +829,7 @@ function ingredientDetails(i, n) {
   const o = typeof i === "string" ? {} : i || {};
   const others = index.filter((e) => e.slug !== slug);
   const options = [["", "Not made by a recipe"], ...others.map((e) => [e.slug, e.title])];
-  if (o.recipe && !others.some((e) => e.slug === o.recipe)) options.push([o.recipe, `${o.recipe} (not on the site)`]);
+  if (o.recipe && !others.some((e) => e.slug === o.recipe)) options.push([o.recipe, `${o.recipe} (${store.missingLink})`]);
   return `<fieldset class="edit-ing"><legend>${esc(ingName(i) || `Ingredient ${n + 1}`)}</legend>
     ${select("Made by another recipe", "recipe", options, o.recipe || "", ` data-act="ing-field" data-n="${n}" data-field="recipe" data-key="d-recipe-${n}"`)}
     ${check("Optional", ` data-act="ing-check" data-n="${n}" data-field="optional" data-key="d-optional-${n}"`, o.optional === true)}
@@ -978,7 +983,7 @@ function openChanges(confirm) {
   dialog.setAttribute("aria-labelledby", "changes-title");
   dialog.innerHTML = `<div class="edit-dialog-body">
     <h2 id="changes-title">${confirm ? "Check what's changed" : "What's changed"}</h2>
-    ${confirm ? "<p>An amount, a time or a temperature changed. Check them before this goes on the site.</p>" : ""}
+    ${confirm ? `<p>An amount, a time or a temperature changed. Check them before ${store.checkBefore}.</p>` : ""}
     ${changeList(whatChanged(original))}
     <div class="edit-row">
       ${confirm ? `<button class="btn edit-primary" type="button" data-act="confirm-save">Save</button>
@@ -996,7 +1001,7 @@ function openDelete() {
   dialog.setAttribute("aria-labelledby", "delete-title");
   dialog.innerHTML = `<div class="edit-dialog-body">
     <h2 id="delete-title">Delete ${esc(name)}?</h2>
-    <p>This takes it off the site for good. To be sure, type its name: <strong>${esc(name)}</strong></p>
+    <p>${esc(store.deleteSays)} To be sure, type its name: <strong>${esc(name)}</strong></p>
     <div class="edit-field"><label for="delete-name">Recipe name</label><input id="delete-name" autocomplete="off" spellcheck="false"></div>
     <div class="edit-save-error" role="alert" id="delete-problem"></div>
     <div class="edit-row">
@@ -1029,7 +1034,7 @@ dialog.addEventListener("click", async (e) => {
   const problem = dialog.querySelector("#delete-problem");
   b.disabled = true;
   problem.innerHTML = "";
-  const done = await send("/api/delete", { slug, baseSha: version });
+  const done = await store.remove(slug, version);
   if (done.error) {
     b.disabled = false;
     problem.innerHTML = failureHTML(done);
@@ -1038,28 +1043,14 @@ dialog.addEventListener("click", async (e) => {
   try { localStorage.removeItem(draftKey()); } catch {}
   const title = original.title || slug;
   dialog.remove();
-  gate(`Deleted ${title}`, "The site updates in a minute or two.");
-  root.insertAdjacentHTML("beforeend", `<p><a href="recipes.html">All recipes</a></p>`);
+  gate(`Deleted ${title}`, store.deleted.text);
+  root.insertAdjacentHTML("beforeend", `<p><a href="${esc(store.deleted.link[0])}">${esc(store.deleted.link[1])}</a></p>`);
   const h1 = root.querySelector("h1");
   h1.tabIndex = -1;
   h1.focus();
 });
 
 // --- Saving --------------------------------------------------------------------------------
-
-// Sends a save or delete to the Worker. The answer's JSON, or { error, problems, signIn }.
-async function send(path, body) {
-  let res;
-  try {
-    res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body) });
-  } catch {
-    return { error: `Couldn't reach the site. Check your connection and try again. ${KEPT}` };
-  }
-  const answer = await res.json().catch(() => ({}));
-  if (res.ok) return answer;
-  if (res.status === 401) return { error: `Your sign-in has run out. ${KEPT}`, signIn: true };
-  return { error: answer.error || `Something went wrong (${res.status}). ${KEPT}`, problems: answer.problems };
-}
 
 // What's saved leaves out note and Before you start lines left empty; an open
 // one that's taken out closes.
@@ -1075,11 +1066,11 @@ async function save() {
   if (fresh) return saveNew();
   status = { saving: true };
   draw();
-  const done = await send("/api/save", { slug, recipe, baseSha: version });
+  const done = await store.save(slug, recipe, version);
   if (done.error) status = done;
   else {
     original = structuredClone(recipe);
-    version = done.sha;
+    version = done.version;
     keepDraft();
     forgetHistory();
     status = { published: recipe.title || slug };
@@ -1097,7 +1088,7 @@ async function saveNew() {
   const saved = scratch ? M.forSaving(recipe, { today }) : recipeToSave(withReview(), { today });
   status = { saving: true };
   draw();
-  const done = await send("/api/save", { slug: name, recipe: saved });
+  const done = await store.save(name, saved);
   if (done.error) status = done;
   else {
     try { localStorage.removeItem(scratch ? draftKey() : KEPT_REVIEW); } catch {}
@@ -1106,10 +1097,10 @@ async function saveNew() {
     slug = name;
     recipe = saved;
     original = structuredClone(saved);
-    version = done.sha;
+    version = done.version;
     review = null;
     source = null;
-    history.replaceState(null, "", `edit.html?r=${encodeURIComponent(slug)}`);
+    history.replaceState(null, "", store.editHref(slug));
     forgetHistory();
     status = { published: saved.title || slug };
   }
@@ -1660,23 +1651,28 @@ root.addEventListener("toggle", (e) => {
 
 (async () => {
   const who = await signedIn();
-  if (who === "out") return gate("Sign in to edit", "Editing recipes is only for the site's owner, signed in.");
+  if (who === "out") return gate("Sign in to edit", "Sign in to edit the recipes in your cookbook, or the site's own if you're its owner.");
   if (who === "stale") return gate("Sign in again", "Your sign-in has run out. Sign in again to edit.");
   if (who === "no-access") return gate("This account can't edit this site", "Only the site's owner can edit its recipes.");
+  store = storeFor(who);
   if (fresh) return startNew();
+  // A member edits only their own recipes; the owner has no cookbook.
+  if (store.param !== opening) {
+    return store.member ? gate("Jacob's recipes can't be edited here", "Only the site's owner can edit them. Your own recipes are in your cookbook.")
+      : gate("Recipe not found", "There's no recipe to edit at this address.");
+  }
   if (!/^[a-z0-9-]+$/.test(slug)) return gate("Recipe not found", "There's no recipe to edit at this address.");
   let loaded;
   try {
-    // The recipe as it is on main now, which the site may not be showing yet.
-    const res = await fetch(`/api/recipe/${slug}`, { cache: "no-store", credentials: "same-origin" });
-    if (res.status === 401) return gate("Sign in again", "Your sign-in has run out. Sign in again to edit.");
-    if (res.status === 404) return gate("Recipe not found", "There's no recipe to edit at this address.");
-    if (!res.ok) throw new Error(res.status);
-    [loaded, vocab, index] = await Promise.all([res.json(), getJSON("recipes/vocabulary.json"), getJSON("recipes/index.json").catch(() => [])]);
+    // The recipe as it is now (on main, which the site may not be showing yet,
+    // or in the member's cookbook).
+    [loaded, vocab, index] = await Promise.all([store.open(slug), getJSON("recipes/vocabulary.json"), store.index()]);
   } catch {
-    return gate("Couldn't open the recipe", "The site couldn't reach GitHub. Check your connection, then reload to try again.");
+    return gate("Couldn't open the recipe", store.unreachable);
   }
-  ({ recipe: original, sha: version } = loaded);
+  if (loaded.status === 401) return gate("Sign in again", "Your sign-in has run out. Sign in again to edit.");
+  if (loaded.status === 404) return gate("Recipe not found", "There's no recipe to edit at this address.");
+  ({ recipe: original, version } = loaded);
   // (A new recipe starts in startNew, below.)
   recipe = structuredClone(original);
   forgetHistory();
@@ -1693,7 +1689,7 @@ async function startNew() {
   try { kept = fromKept(JSON.parse(localStorage.getItem(KEPT_REVIEW))); } catch {}
   if (!kept) return chooseStart();
   try {
-    [vocab, index] = await Promise.all([getJSON("recipes/vocabulary.json"), getJSON("recipes/index.json").catch(() => [])]);
+    [vocab, index] = await Promise.all([getJSON("recipes/vocabulary.json"), store.index()]);
   } catch {
     return gate("Couldn't open the recipe", "Check your connection, then reload to try again.");
   }
@@ -1710,7 +1706,7 @@ async function startNew() {
 // existing recipe's is.
 async function startScratch() {
   try {
-    [vocab, index] = await Promise.all([getJSON("recipes/vocabulary.json"), getJSON("recipes/index.json").catch(() => [])]);
+    [vocab, index] = await Promise.all([getJSON("recipes/vocabulary.json"), store.index()]);
   } catch {
     return gate("Couldn't open the editor", "Check your connection, then reload to try again.");
   }

@@ -12,6 +12,8 @@
 // A member's own, which answer the owner 404 (src/cookbook.ts):
 //   GET  /api/cookbook              my cookbook: its recipes' index entries
 //   GET  /api/cookbook/<slug>       one recipe in my cookbook, with its version
+//   POST /api/cookbook/save         { slug, recipe, version }: save it to my cookbook (version: none for a new one)
+//   POST /api/cookbook/delete       { slug, version }: take it out of my cookbook
 // The owner's own, which answer a member 404:
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // and saving (slice 6, src/recipes.ts):
@@ -24,7 +26,7 @@ import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAut
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
-import { listCookbook, openRecipe } from "./cookbook.ts";
+import { deleteFromCookbook, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 
 // The readable cookie that tells the site's pages someone is signed in, so
@@ -97,7 +99,11 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   const mine = /^\/api\/cookbook(?:\/([^/]+))?$/.exec(url.pathname);
   if (mine) {
     if (role !== "member") return Response.json({ error: "Not found" }, { status: 404 });
-    if (request.method !== "GET") return notAllowed("GET");
+    // POST names what to do (save, delete); GET names a recipe, so a recipe
+    // may even be called "save".
+    const verb = mine[1] === "save" || mine[1] === "delete" ? mine[1] : null;
+    if (request.method === "POST" && verb) return changeCookbook(request, env, url, session.user.id, verb);
+    if (request.method !== "GET") return notAllowed(verb ? "GET, POST" : "GET");
     if (mine[1] === undefined) return Response.json(await listCookbook(env, session.user.id));
     // Someone else's recipe answers as one that isn't there (security rule 2).
     const slug = decoded(mine[1]);
@@ -165,6 +171,39 @@ function readChange(path: string, body: unknown): Change {
   if (path === "/api/delete") return baseSha === undefined ? { error: "Say which version of the recipe to delete." } : { delete: { slug, baseSha } };
   if (!isObject(recipe)) return { error: "Send the recipe to save." };
   return { save: { slug, recipe, baseSha } };
+}
+
+// A member's save or delete (src/cookbook.ts): only from the site's own pages,
+// for the signed-in member alone (the user id is the session's, never the
+// request's).
+async function changeCookbook(request: Request, env: Env, url: URL, userId: string, what: "save" | "delete") {
+  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Saving only works from this site." }, { status: 403 });
+  const change = readCookbookChange(what, await request.json().catch(() => null));
+  if ("error" in change) return Response.json({ error: change.error }, { status: 400 });
+  try {
+    if ("save" in change) return Response.json(await saveToCookbook(env, userId, change.save));
+    return Response.json(await deleteFromCookbook(env, userId, change.delete));
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return Response.json(error.body, { status: error.status });
+  }
+}
+
+type CookbookChange =
+  | { error: string }
+  | { save: Parameters<typeof saveToCookbook>[2] }
+  | { delete: Parameters<typeof deleteFromCookbook>[2] };
+
+const isVersion = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+
+function readCookbookChange(what: "save" | "delete", body: unknown): CookbookChange {
+  if (!isObject(body)) return { error: "Send the recipe as JSON." };
+  const { slug, version, recipe } = body;
+  if (!isSlug(slug)) return { error: "The recipe's name must be lowercase letters, numbers and dashes." };
+  if (version !== undefined && !isVersion(version)) return { error: "That isn't a version of a recipe." };
+  if (what === "delete") return version === undefined ? { error: "Say which version of the recipe to delete." } : { delete: { slug, version } };
+  if (!isObject(recipe)) return { error: "Send the recipe to save." };
+  return { save: { slug, recipe, version } };
 }
 
 // The signed-in person's GitHub token. Better Auth renews GitHub's 8-hour

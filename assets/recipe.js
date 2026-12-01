@@ -37,10 +37,11 @@
       // A member's recipe joins the menu with the lineup on their cookbook (#114).
       menu: !!window.SSSMenu && !mine,
     });
-    // Signed in (the readable hint cookie), Jacob's recipe can be opened in the
-    // editor. A member's gets Edit with saving to their cookbook (#111).
-    if (window.SSS.signedIn && !mine) {
-      root.querySelector(".recipe-toprow")?.insertAdjacentHTML("beforeend", `<a class="recipe-edit" data-signed-in href="edit.html?r=${encodeURIComponent(slug)}">Edit</a>`);
+    // Signed in (the readable hint cookie), the recipe can be opened in the
+    // editor: Jacob's by the owner, a member's own saving to their cookbook.
+    if (window.SSS.signedIn) {
+      const edit = `edit.html?${mine ? "mine" : "r"}=${encodeURIComponent(slug)}`;
+      root.querySelector(".recipe-toprow")?.insertAdjacentHTML("beforeend", `<a class="recipe-edit" data-signed-in href="${esc(edit)}">Edit</a>`);
     }
     wire(r);
   }

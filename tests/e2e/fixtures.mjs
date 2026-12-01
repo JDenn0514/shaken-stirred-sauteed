@@ -311,13 +311,15 @@ export const COOKBOOK = JSON.parse(readFileSync(new URL("../contract/cookbook.js
 // Signed in as a member, whose cookbook answers as one of COOKBOOK's examples
 // ("list", two recipes, or "empty"). Opening one recipe answers as the "open"
 // example (their own "daiquiri", not Jacob's) for its address, and as
-// "missing" for any other.
+// "missing" for any other. Saving and deleting are left to each test.
 export async function signInAsMember(page, baseURL, example = "list") {
   const { status, body } = COOKBOOK[example];
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
   await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Member", role: "member" } }));
   await page.route("**/api/cookbook", (route) => route.fulfill({ status, json: body }));
+  // Saving and deleting (POST) are left to each test (member-saving.spec.mjs).
   await page.route("**/api/cookbook/*", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
     const { pathname } = new URL(route.request().url());
     const answer = COOKBOOK.open.request === `GET ${pathname}` ? COOKBOOK.open : COOKBOOK.missing;
     return route.fulfill({ status: answer.status, json: answer.body });
