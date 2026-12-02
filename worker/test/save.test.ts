@@ -451,14 +451,19 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
     }), opts);
   });
 
-  // A member (Google, invited) never reaches the owner's saving at all.
+  // A member (Google, invited) never reaches the owner's saving at all, and
+  // saving to or deleting from their own cookbook never touches main either.
   it("a member never changes main, whatever they send", async () => {
     await invite("save-member@example.com");
     const { b: member } = await signInWithGoogle("saveMember");
-    await fc.assert(fc.asyncProperty(change, async (c) => {
+    const theirs = fc.record({ to: fc.constantFrom("/api/cookbook/save", "/api/cookbook/delete"), version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }) });
+    await fc.assert(fc.asyncProperty(change, fc.option(theirs, { nil: undefined }), async (c, cookbook) => {
       const before = (await repo()).main;
-      const res = await send(c.path, await bodyOf(c), member);
-      expect(res.status, `${c.path} ${JSON.stringify(c)}`).toBe(404);
+      const body = await bodyOf(c);
+      const res = cookbook
+        ? await send(cookbook.to, { slug: body.slug, recipe: "recipe" in body ? body.recipe : undefined, version: cookbook.version }, member)
+        : await send(c.path, body, member);
+      if (!cookbook) expect(res.status, `${c.path} ${JSON.stringify(c)}`).toBe(404);
       expect((await repo()).main).toBe(before);
     }), opts);
   });

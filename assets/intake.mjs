@@ -2,10 +2,11 @@
 // a website or a PDF, through intake-import.mjs) is read into a draft
 // (tools/intake/intake.mjs); the review (tools/intake/review.mjs) works out
 // what to ask. This page asks it, beside the original, and shows the recipe as
-// read. Then, signed in to an account that can edit the site, "Continue in the
-// editor" opens it in the editor as a new recipe (edit.html?new), with the
-// reader's guesses and checks, to finish and save there. Otherwise, or
-// instead, it's copied, to add to recipes/ by hand.
+// read. Then, signed in to an account that can save (the owner, saving to the
+// site, or a member, saving to their cookbook), "Continue in the editor" opens
+// it in the editor as a new recipe (edit.html?new), with the reader's guesses
+// and checks, to finish and save there. Otherwise, or instead, it's copied, to
+// add to recipes/ by hand.
 //
 // The review is kept in the browser (sss:intake) as it changes, with the text
 // it was read from: that's what the editor opens, and what's offered back here
@@ -13,6 +14,7 @@
 import { draftFromText } from "../tools/intake/intake.mjs";
 import { startImport } from "./intake-import.mjs";
 import { originalHTML, AMOUNTS } from "./import-view.mjs";
+import { loadRecipes } from "./recipe-source.mjs";
 import { startReview, reviewOf, answerWait, answerServe, recipeToSave, slugOf, toKeep, fromKept } from "../tools/intake/review.mjs";
 
 const { esc, stepOrder, me, onSignOut } = window.SSS;
@@ -23,7 +25,7 @@ const out = $("review");
 let state = null;      // the review (tools/intake/review.mjs)
 let copied = null;     // the recipe file, once "Copy recipe" has been pressed
 let titles = {};       // recipe slugs -> titles, to link ingredients to the recipes that make them
-let account = null;    // who's signed in ({ name, canEdit }), from the footer's /api/me
+let account = null;    // who's signed in ({ name, role, canEdit }), from the footer's /api/me
 let prepFirst = true;  // which order the preview shows steps in, when the recipe has both
 let original = null;   // what the recipe was read from: { kind: "text" | "pdf", pages, name } or { kind: "page", url }
 let originalOpen = false; // on a phone, whether the original is shown
@@ -31,9 +33,15 @@ let offer = null;      // an unfinished review from before, offered back
 
 me.then((m) => { account = m; draw(); });
 
-fetch("recipes/index.json", { cache: "no-cache" })
-  .then((r) => (r.ok ? r.json() : []))
-  .then((index) => { titles = Object.fromEntries(index.map((r) => [r.slug, r.title])); })
+// The recipes it may link to: Jacob's, or a member's own cookbook, the ones
+// they save among (recipe-source.mjs).
+const canSave = () => account?.canEdit === true || account?.role === "member";
+const member = () => account?.role === "member";
+
+// When a cookbook can't be reached (`note`), the list is Jacob's instead,
+// which a member can't link to: then it offers no links at all.
+loadRecipes("mine")
+  .then(({ recipes, note }) => { titles = note ? {} : Object.fromEntries(recipes.map((r) => [r.slug, r.title])); })
   .catch(() => {});
 
 // --- Keeping the review --------------------------------------------------------
@@ -172,7 +180,7 @@ function previewHTML() {
   const r = state.recipe;
   return `<section class="section intake-preview" aria-labelledby="preview-h">
     <h2 id="preview-h" tabindex="-1">Preview</h2>
-    <p class="muted">The recipe as it was read, as its page will show it.${account?.canEdit ? " Fix anything read wrong in the editor." : ""}</p>
+    <p class="muted">The recipe as it was read, as its page will show it.${canSave() ? " Fix anything read wrong in the editor." : ""}</p>
     <div class="recipe intake-page">${recipePageHTML(r, null, { prepFirst: prepFirst && stepOrder(r, true).differs })}</div>
   </section>`;
 }
@@ -205,7 +213,7 @@ function draw() {
       ${finishHTML(review, left)}
       ${copied ? `<p>Save it as <code>recipes/${esc(copied.slug)}.json</code>, then run <code>node scripts/build-index.mjs</code> and commit. <span role="status">${esc(copied.status)}</span></p>
         <label class="intake-field">Recipe file <textarea readonly rows="12">${esc(copied.json)}</textarea></label>` : ""}
-      ${!copied && slug ? `<p class="muted">It'll be saved as <code>recipes/${esc(slug)}.json</code>.</p>` : ""}
+      ${!copied && slug && !member() ? `<p class="muted">It'll be saved as <code>recipes/${esc(slug)}.json</code>.</p>` : ""}
     </section>
     </div>
   </div>`;
@@ -221,17 +229,17 @@ function draw() {
   if (back) back.focus();
 }
 
-// Signed in to an account that can edit: on to the editor, once the questions
+// Signed in to an account that can save: on to the editor, once the questions
 // are answered. Anyone else: copy the recipe file.
 function finishHTML(review, left) {
-  if (account?.canEdit) {
+  if (canSave()) {
     return `${left ? `<p class="intake-problem">Still needed: ${left === 1 ? "1 question to answer" : `${left} questions to answer`}</p>` : ""}
       <div class="intake-row">
         ${left ? `<button class="btn intake-primary" type="button" disabled>Continue in the editor</button>`
           : `<a class="btn intake-primary" href="edit.html?new" data-key="continue">Continue in the editor</a>`}
         <button class="btn" type="button" data-act="copy"${review.ready ? "" : " disabled"}>Copy instead</button>
       </div>
-      <p class="muted">The editor is where you fix what was read wrong, add tags, and save it to the site.</p>`;
+      <p class="muted">The editor is where you fix what was read wrong, add tags, and ${member() ? "save it to your cookbook" : "save it to the site"}.</p>`;
   }
   return `${review.ready ? "" : `<p class="intake-problem">Still needed: ${esc(review.missing.join(", "))}</p>`}
     <button class="btn intake-primary" type="button" data-act="copy"${review.ready ? "" : " disabled"}>Copy recipe</button>

@@ -9,11 +9,11 @@ import { describe, expect, it } from "vitest";
 import contract from "../../tests/contract/cookbook.json";
 import { browser, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
 
-type Example = { request: string; as?: "owner" | "member"; recipes?: Record<string, { title: string }>; status: number; body: unknown };
+type Example = { request: string; as?: "owner" | "member"; recipes?: Record<string, { title: string }>; send?: unknown; status: number; body: unknown };
 const examples = Object.entries(contract).filter(([name]) => !name.startsWith("_")) as [string, Example][];
 
 describe("the cookbook's example answers", () => {
-  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "missing"]));
+  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "missing", "save", "saved-again", "changed", "problems", "delete", "linked"]));
 
   for (const [name, example] of examples) {
     it(`${name}: ${example.request} answers as the example says`, async () => {
@@ -27,7 +27,7 @@ describe("the cookbook's example answers", () => {
         ({ b } = await signInWithGoogle("contract"));
         await putRecipes("contract@example.com", example.recipes ?? {});
       }
-      const res = await b.fetch(path, { method });
+      const res = await b.fetch(path, example.send === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(example.send) });
       expect(res.status).toBe(example.status);
       expect(await res.json()).toEqual(example.body);
     });

@@ -1376,12 +1376,12 @@ test("an account that can't edit the site is told so, and shown no recipe", asyn
   await expect(page.getByText("Pork Carnitas")).toHaveCount(0);
 });
 
-// Until members save to their own cookbook (multi-user step 5), the editor is the owner's.
-test("a member is told this account can't edit the site, and shown no recipe", async ({ page, baseURL }) => {
+// A member edits their own cookbook (edit.html?mine=<slug>, member-saving.spec.mjs), never Jacob's recipes.
+test("a member is told Jacob's recipes can't be edited here, and shown no recipe", async ({ page, baseURL }) => {
   await signIn(page, baseURL);
   await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Ana Invited", role: "member" } }));
   await page.goto("edit.html?r=pork-carnitas");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This account can't edit this site");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Jacob's recipes can't be edited here");
   await expect(page.getByText("Pork Carnitas")).toHaveCount(0);
 });
 
