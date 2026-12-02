@@ -295,6 +295,20 @@ describe("POST /api/cookbook/save", () => {
     expect((await b.fetch("/api/cookbook/bad-soup")).status).toBe(404);
   });
 
+  // Security: the recipe page puts these into <img src> and <a href> (step 4),
+  // so only https:// (or an images/ path) gets in, never javascript:.
+  it("refuses an image or source address that isn't https, and saves nothing", async () => {
+    await invited("cook-a@example.com");
+    const { b } = await signInWithGoogle("cookA");
+    const res = await send(b, "/api/cookbook/save", { slug: "sly-soup", recipe: valid("Sly Soup", { image: "javascript:alert(1)", source: { name: "Me", url: "javascript:alert(1)" } }) });
+    expect(res.status).toBe(422);
+    expect((await res.json<{ problems: string[] }>()).problems).toEqual(expect.arrayContaining([
+      `"image" must be an images/ path or an https:// URL`,
+      `"source.url" must start with https:// or http://`,
+    ]));
+    expect((await b.fetch("/api/cookbook/sly-soup")).status).toBe(404);
+  });
+
   it("refuses a recipe the checker can't read, rather than breaking", async () => {
     await invited("cook-a@example.com");
     const { b } = await signInWithGoogle("cookA");
