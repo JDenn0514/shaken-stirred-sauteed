@@ -86,3 +86,10 @@ export async function putRecipes(email: string, recipes: Record<string, Recipe>)
   if (rows.length) await env.DB.batch(rows);
   return user.id;
 }
+
+// Clears every member's counts for the daily limits (src/limits.ts), as a new
+// day does, for tests and laws that save more than a day's worth but aren't
+// about the limits (limits.test.ts is).
+export async function newDay() {
+  await env.DB.prepare(`delete from "usage"`).run();
+}

@@ -4,8 +4,12 @@
 // two members never see each other's recipes.
 import { env } from "cloudflare:test";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
-import { SITE, browser, invite, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
+import { beforeEach, describe, expect, it } from "vitest";
+import { SITE, browser, invite, newDay, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
+
+// Each test, and each run of a law, starts a new day: these save more than a
+// day's limit, and limits.test.ts is where the limits are tested.
+beforeEach(newDay);
 
 const recipe = (title: string, category = "cooking") => ({
   title, category, ingredients: [{ qty: "1", item: "Onion" }], steps: ["Cook it."],
@@ -209,6 +213,7 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
     };
     await fc.assert(fc.asyncProperty(cookbook, cookbook, fc.array(change, { maxLength: 6 }), async (mine, theirs, changes) => {
       for (const email of ["cook-a@example.com", "cook-b@example.com"]) await clear(email);
+      await newDay();
       await putRecipes("cook-a@example.com", mine);
       await putRecipes("cook-b@example.com", theirs);
       const before = await everything(other);
@@ -218,6 +223,7 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
 
       await clear("cook-a@example.com");
       await clear("cook-b@example.com");
+      await newDay();
       await putRecipes("cook-a@example.com", mine);
       expect(await run(changes)).toEqual(withTheirs);
       expect(await everything(a)).toEqual(after);

@@ -46,6 +46,10 @@
     "html_handling": "none",
     "not_found_handling": "none"
   },
+  // The daily clean-up (scheduled in worker/src/index.ts): old days of use,
+  // and run-out sessions and sign-in checks. One of the free plan's five Cron
+  // Triggers; staging inherits it, for its own database, which makes two.
+  "triggers": { "crons": ["17 4 * * *"] },
   // `wrangler preview` (each branch's preview) needs this block. It's empty on
   // purpose: previews get none of the settings above (no database, no vars),
   // and none of the dashboard's secrets, so branch code (Dependabot's too)

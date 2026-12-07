@@ -82,9 +82,9 @@ describe("an invited member", () => {
       await b.fetch("/api/recipe/lemon-bars"),
       await b.fetch("/api/save", { method: "POST", body: JSON.stringify({ slug: "lemon-bars", recipe: {} }) }),
       await b.fetch("/api/delete", { method: "POST", body: JSON.stringify({ slug: "lemon-bars", baseSha: "0".repeat(40) }) }),
-      await b.fetch("/api/fetch", { method: "POST", body: JSON.stringify({ url: "https://example.com/" }) }),
     ];
-    expect(asked.map((r) => r.status)).toEqual([404, 404, 404, 404]);
+    // (/api/fetch is a member's too, with a daily limit: limits.test.ts.)
+    expect(asked.map((r) => r.status)).toEqual([404, 404, 404]);
     expect(b.jar.get("signed-in")).toBe("1");
     expect((await b.fetch("/api/me")).status).toBe(200);
   });
@@ -146,7 +146,7 @@ describe("GitHub sign-in", () => {
   });
 
   it("the owner's first sign-in, on an empty database with an empty invite list, still works", async () => {
-    await env.DB.batch(["session", "account", "user", "invite"].map((t) => env.DB.prepare(`delete from "${t}"`)));
+    await env.DB.batch(["usage", "session", "account", "user", "invite"].map((t) => env.DB.prepare(`delete from "${t}"`)));
     const { b, back } = await signIn("jacob");
     expect(new URL(back.headers.get("Location")!, SITE).pathname).toBe("/recipe.html");
     expect(await (await b.fetch("/api/me")).json<any>()).toEqual({ name: "Jacob Dennen", role: "owner", canEdit: true });

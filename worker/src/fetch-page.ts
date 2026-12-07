@@ -1,8 +1,9 @@
 // POST /api/fetch { url }: a recipe website's page, for the intake
 // (docs/specs/recipe-editor-design.md, "Recipe websites"). A browser can't
 // read another site's page from this one, so the Worker gets it. index.ts only
-// sends signed-in requests here, and only the accounts in ALLOWED_GITHUB_IDS
-// can sign in, so it can't be used as an open proxy.
+// sends signed-in requests here, from the owner or an invited member, and
+// counts a member's against their daily limit (src/limits.ts), so it can't be
+// used as an open proxy.
 //
 // Answers { html, url } (url: where the page ended up after redirects), or
 // { error } with a message to show as it is, plus `refused: true` when the
@@ -31,7 +32,9 @@ class Problem extends Error {
   }
 }
 
-export async function fetchPage(request: Request, env: Env) {
+// beforeAsking runs once the address is found fine, before the site is asked:
+// a member's daily count, which throws when they've reached it.
+export async function fetchPage(request: Request, env: Env, beforeAsking?: () => Promise<void>) {
   let address: unknown;
   try {
     ({ url: address } = await request.json<{ url?: unknown }>());
@@ -39,7 +42,7 @@ export async function fetchPage(request: Request, env: Env) {
     address = null;
   }
   try {
-    const { html, url } = await get(address, Number(env.FETCH_TIMEOUT_MS) || TIMEOUT_MS);
+    const { html, url } = await get(address, Number(env.FETCH_TIMEOUT_MS) || TIMEOUT_MS, beforeAsking);
     return Response.json({ html, url });
   } catch (e) {
     if (!(e instanceof Problem)) throw e;
@@ -47,9 +50,10 @@ export async function fetchPage(request: Request, env: Env) {
   }
 }
 
-async function get(address: unknown, timeout: number) {
-  const signal = AbortSignal.timeout(timeout);
+async function get(address: unknown, timeout: number, beforeAsking?: () => Promise<void>) {
   let url = checked(address);
+  await beforeAsking?.();
+  const signal = AbortSignal.timeout(timeout);
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       const res = await fetch(url, {

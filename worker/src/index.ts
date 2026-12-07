@@ -14,9 +14,9 @@
 //   GET  /api/cookbook/<slug>       one recipe in my cookbook, with its version
 //   POST /api/cookbook/save         { slug, recipe, version }: save it to my cookbook (version: none for a new one)
 //   POST /api/cookbook/delete       { slug, version }: take it out of my cookbook
-// The owner's own, which answer a member 404:
+// For the owner and members (a member's counted against their daily limit, src/limits.ts):
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
-// and saving (slice 6, src/recipes.ts):
+// The owner's own, which answer a member 404: saving (slice 6, src/recipes.ts):
 //   GET  /api/recipe/<slug>         a recipe on main, with its file's version
 //   POST /api/save                  { slug, recipe, baseSha }: commit it to main
 //   POST /api/delete                { slug, baseSha }: take it off main
@@ -28,6 +28,7 @@ import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
 import { deleteFromCookbook, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
+import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
 
 // The readable cookie that tells the site's pages someone is signed in, so
 // they can show "Sign out" without asking the server. Nothing secret: the real
@@ -45,6 +46,16 @@ export default {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.headers.set(name, value);
     return res;
   },
+  // The daily clean-up (wrangler.jsonc's "triggers"): days of use before
+  // today, and sessions and sign-in checks that have run out.
+  async scheduled(_controller: ScheduledController, env: Env) {
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(`delete from "usage" where "day" < ?`).bind(today()),
+      env.DB.prepare(`delete from "session" where "expiresAt" < ?`).bind(now),
+      env.DB.prepare(`delete from "verification" where "expiresAt" < ?`).bind(now),
+    ]);
+  },
 };
 
 async function answer(request: Request, env: Env) {
@@ -55,8 +66,13 @@ async function answer(request: Request, env: Env) {
       res = await api(request, env, url);
     } catch (error) {
       console.error(error);
-      forgetAuth();
-      res = Response.json({ error: "Sign-in isn't working right now. Try again in a minute." }, { status: 500 });
+      // D1's own daily limit, for the whole account until midnight UTC: a 429
+      // like a member's own limits, and Better Auth is fine as it is.
+      if (isDatabaseLimit(error)) res = refused(reached("database"));
+      else {
+        forgetAuth();
+        res = Response.json({ error: "Sign-in isn't working right now. Try again in a minute." }, { status: 500 });
+      }
     }
     res.headers.set("Cache-Control", "no-store");
     return res;
@@ -111,11 +127,24 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     return found ? Response.json(found) : Response.json({ error: "There's no recipe with that name in your cookbook." }, { status: 404 });
   }
 
+  // A recipe website's page, for the intake. A member's count towards their
+  // daily limit; the owner has none.
+  if (url.pathname === "/api/fetch") {
+    if (route !== "POST /api/fetch") return notAllowed("POST");
+    // Only from the site's own pages, as every POST: a member's counts towards their limit.
+    if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Getting a page only works from this site." }, { status: 403 });
+    const userId = session.user.id;
+    try {
+      return await fetchPage(request, env, role === "member" ? () => use(env, userId, "fetches") : undefined);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      return refused(error);
+    }
+  }
+
   // Everything below is the owner's. A member gets 404, as for a page that
   // isn't there, and not 401, which would sign them out of the site's pages.
   if (role !== "owner") return Response.json({ error: "Not found" }, { status: 404 });
-
-  if (url.pathname === "/api/fetch") return route === "POST /api/fetch" ? fetchPage(request, env) : notAllowed("POST");
 
   const recipe = /^\/api\/recipe\/([^/]+)$/.exec(url.pathname);
   const saving = url.pathname === "/api/save" || url.pathname === "/api/delete";
@@ -178,16 +207,43 @@ function readChange(path: string, body: unknown): Change {
 // request's).
 async function changeCookbook(request: Request, env: Env, url: URL, userId: string, what: "save" | "delete") {
   if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Saving only works from this site." }, { status: 403 });
-  const change = readCookbookChange(what, await request.json().catch(() => null));
+  // Its size is checked before it's read as JSON, so a huge body is never parsed.
+  const text = await bodyUpTo(request, LIMITS.recipeBytes);
+  if (text === null) {
+    const most = Math.floor(LIMITS.recipeBytes / 1000);
+    return Response.json({ error: `This recipe is too long to save: a recipe can be up to ${most} KB. Your changes are kept in this browser.`, limit: "recipeSize" }, { status: 413 });
+  }
+  const change = readCookbookChange(what, parseJSON(text));
   if ("error" in change) return Response.json({ error: change.error }, { status: 400 });
   try {
+    // Every well-formed save and delete counts, even one then refused (a
+    // version out of date, the checker's problems): each one reads the
+    // cookbook and runs the checker.
+    await use(env, userId, "saves");
     if ("save" in change) return Response.json(await saveToCookbook(env, userId, change.save));
     return Response.json(await deleteFromCookbook(env, userId, change.delete));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    return Response.json(error.body, { status: error.status });
+    return refused(error);
   }
 }
+
+// A refusal as the browser's answer. A limit reached (429) says when to try
+// again, as the body's resetsAt does.
+function refused(error: Refusal) {
+  const res = Response.json(error.body, { status: error.status });
+  const at = error.status === 429 && typeof error.body.resetsAt === "string" ? Date.parse(error.body.resetsAt) : NaN;
+  if (at) res.headers.set("Retry-After", String(Math.max(0, Math.ceil((at - Date.now()) / 1000))));
+  return res;
+}
+
+const parseJSON = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
 
 type CookbookChange =
   | { error: string }

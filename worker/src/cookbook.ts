@@ -6,6 +6,7 @@
 import checks, { type IndexEntry, type Recipe, type Vocabulary } from "../../assets/recipe-checks.js";
 import vocabulary from "../../recipes/vocabulary.json";
 import { Refusal } from "./github.ts";
+import { LIMITS, reached } from "./limits.ts";
 import { PROBLEMS, checkSave } from "./recipes.ts";
 
 // The index entries of all a member's recipes, in the same shape and order
@@ -45,19 +46,25 @@ const taken = (slug: string) => `There's already a recipe called “${slug}” i
 export async function saveToCookbook(env: Env, userId: string, change: { slug: string; recipe: Recipe; version?: number }, again = true): Promise<{ slug: string; title: unknown; version: number }> {
   const { slug, recipe, version } = change;
   const index = await listCookbook(env, userId);
+  // A new recipe needs room in the cookbook (LIMITS.recipes); an edit doesn't.
+  if (version === undefined && index.length >= LIMITS.recipes) throw reached("recipes");
   const { problems, patched } = checkSave(slug, recipe, vocab, index);
   if (problems.length) throw new Refusal(422, PROBLEMS, { problems });
   const mine = patched.find((e) => e.slug === slug)!;
   const linksTo = JSON.stringify((mine.links ?? []).map((l) => l.recipe));
   const linksThere = `not exists (select 1 from json_each(?6) as "to" where not exists (select 1 from "recipe" where "userId" = ?1 and "slug" = "to"."value"))`;
+  // Checked again as it's written, so two new recipes at once can't both take the last place.
+  const room = `(select count(*) from "recipe" where "userId" = ?1) < ?7`;
   const now = new Date().toISOString();
   const written = version === undefined
-    ? await env.DB.prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "createdAt", "updatedAt") select ?1, ?2, ?3, ?4, 1, ?5, ?5 where ${linksThere} on conflict do nothing`)
-      .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo).run()
+    ? await env.DB.prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "createdAt", "updatedAt") select ?1, ?2, ?3, ?4, 1, ?5, ?5 where ${linksThere} and ${room} on conflict do nothing`)
+      .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo, LIMITS.recipes).run()
     : await env.DB.prepare(`update "recipe" set "recipe" = ?3, "entry" = ?4, "version" = "version" + 1, "updatedAt" = ?5 where "userId" = ?1 and "slug" = ?2 and "version" = ?7 and ${linksThere}`)
       .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo, version).run();
   if (written.meta.changes) return { slug, title: recipe.title, version: version === undefined ? 1 : version + 1 };
   const there = await openRecipe(env, userId, slug);
+  // Not there, and the cookbook filled up since it was read.
+  if (version === undefined && !there && (await listCookbook(env, userId)).length >= LIMITS.recipes) throw reached("recipes");
   // Still as it was opened, so a recipe it links to has just gone.
   if (version === undefined ? !there : there?.version === version) {
     if (again) return saveToCookbook(env, userId, change, false);

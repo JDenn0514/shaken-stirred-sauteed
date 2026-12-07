@@ -96,11 +96,12 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
 
   // A member (Google, invited) reaches nothing of the owner's: every route a
   // signed-in person can use answers them 404, as for a page that isn't there,
-  // but "who's signed in" and their cookbook: its list and its recipes, which
+  // but "who's signed in", getting a web page for the intake (POST, sent no
+  // address, so 400) and their cookbook: its list and its recipes, which
   // only answer GET (this member's cookbook is empty, so every recipe is 404),
   // and its save and delete, which answer POST (sent no recipe, so 400).
   // Never 401, which would sign them out of the pages, and never anything the owner would get.
-  it("a member gets 404 from every route but who's signed in and their cookbook", async () => {
+  it("a member gets 404 from every route but who's signed in, getting a web page and their cookbook", async () => {
     await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('law-member@example.com', ?)`).bind(new Date().toISOString()).run();
     const { b: member } = await signInWithGoogle("lawMember");
     const owned = path.filter((p) => !PUBLIC.has(new URL(p, "https://x.test").pathname));
@@ -109,6 +110,7 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
       const at = new URL(p, "https://x.test").pathname;
       const changes = at === "/api/cookbook/save" || at === "/api/cookbook/delete";
       const expected = at === "/api/cookbook" ? (m === "GET" ? 200 : 405)
+        : at === "/api/fetch" ? (m === "POST" ? 400 : 405)
         : changes && m === "POST" ? 400
         : /^\/api\/cookbook\/[^/]+$/.test(at) ? (m === "GET" ? 404 : 405)
         : m === "GET" && at === "/api/me" ? 200 : 404;
