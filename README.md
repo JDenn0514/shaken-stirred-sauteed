@@ -204,6 +204,13 @@ New features reach the site through `develop` and staging, so a whole feature is
 
   If a migration is missing, every `/api/` request fails with "Sign-in isn't working right now", and the Worker's logs say "Database schema mismatch".
 
+  Staging's database needs each migration too, before the change reaches `develop`. It's set up under `env.staging` in `wrangler.jsonc`, so wrangler only finds it with `--env staging` (without it: "Couldn't find a D1 DB with the name or binding"):
+
+  ```sh
+  npx wrangler d1 migrations apply shaken-stirred-sauteed-staging --env staging --remote
+  npx wrangler d1 migrations list shaken-stirred-sauteed-staging --env staging --remote
+  ```
+
   When Better Auth is updated or its settings change, `node worker/scripts/auth-schema.mjs` prints the SQL for the next migration (the Worker's tests fail until it's added).
 - `_headers` adds security headers to every file Cloudflare serves: no other site may show the pages in a frame, files are only what their type says, and other sites see only the site's address as the referrer. The Worker adds the same ones to what it answers (`worker/src/headers.ts`); a test checks the two lists agree.
 - `.assetsignore` lists what isn't published: tests, notes, settings, `source-pdfs/` and the like. Anything new that isn't part of the site goes there; `npm run check:files` fails for a file that would be published and isn't on its list of what's meant for the web.
