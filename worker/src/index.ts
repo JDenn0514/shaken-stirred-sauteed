@@ -27,7 +27,7 @@ import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAut
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
-import { addToCookbook, deleteFromCookbook, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
+import { type CookbookAction, addToCookbook, deleteFromCookbook, isCookbookAction, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
 
@@ -116,11 +116,11 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   const mine = /^\/api\/cookbook(?:\/([^/]+))?$/.exec(url.pathname);
   if (mine) {
     if (role !== "member") return Response.json({ error: "Not found" }, { status: 404 });
-    // POST names what to do (save, delete, add); GET names a recipe, so a
-    // recipe may even be called "save".
-    const verb = mine[1] === "save" || mine[1] === "delete" || mine[1] === "add" ? mine[1] : null;
-    if (request.method === "POST" && verb) return changeCookbook(request, env, url, session.user.id, verb);
-    if (request.method !== "GET") return notAllowed(verb ? "GET, POST" : "GET");
+    // POST names what to do (COOKBOOK_ACTIONS: save, delete, add); GET names
+    // a recipe, so a recipe may even be called "save".
+    const action = isCookbookAction(mine[1]) ? mine[1] : null;
+    if (request.method === "POST" && action) return changeCookbook(request, env, url, session.user.id, action);
+    if (request.method !== "GET") return notAllowed(action ? "GET, POST" : "GET");
     if (mine[1] === undefined) return Response.json(await listCookbook(env, session.user.id));
     // Someone else's recipe answers as one that isn't there (security rule 2).
     const slug = decoded(mine[1]);
@@ -203,27 +203,28 @@ function readChange(path: string, body: unknown): Change {
   return { save: { slug, recipe, baseSha } };
 }
 
-// A member's save or delete (src/cookbook.ts): only from the site's own pages,
-// for the signed-in member alone (the user id is the session's, never the
-// request's).
-async function changeCookbook(request: Request, env: Env, url: URL, userId: string, what: "save" | "delete" | "add") {
-  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: `${what === "add" ? "Adding to your cookbook" : "Saving"} only works from this site.` }, { status: 403 });
+// One of a member's cookbook actions (src/cookbook.ts): only from the site's
+// own pages, for the signed-in member alone (the user id is the session's,
+// never the request's).
+async function changeCookbook(request: Request, env: Env, url: URL, userId: string, action: CookbookAction) {
+  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: `${ACTIONS[action].doing} only works from this site.` }, { status: 403 });
   // Its size is checked before it's read as JSON, so a huge body is never parsed.
   const text = await bodyUpTo(request, LIMITS.recipeBytes);
   if (text === null) {
     const most = Math.floor(LIMITS.recipeBytes / 1000);
     return Response.json({ error: `This recipe is too long to save: a recipe can be up to ${most} KB. Your changes are kept in this browser.`, limit: "recipeSize" }, { status: 413 });
   }
-  const change = readCookbookChange(what, parseJSON(text));
+  const body = parseJSON(text);
+  if (!isObject(body)) return Response.json({ error: "Send the recipe as JSON." }, { status: 400 });
+  if (!isSlug(body.slug)) return Response.json({ error: "The recipe's name must be lowercase letters, numbers and dashes." }, { status: 400 });
+  const change = ACTIONS[action].read({ ...body, slug: body.slug });
   if ("error" in change) return Response.json({ error: change.error }, { status: 400 });
   try {
-    // Every well-formed save and delete counts, even one then refused (a
+    // Every well-formed one counts as a save, even one then refused (a
     // version out of date, the checker's problems): each one reads the
     // cookbook and runs the checker.
     await use(env, userId, "saves");
-    if ("save" in change) return Response.json(await saveToCookbook(env, userId, change.save));
-    if ("add" in change) return Response.json(await addToCookbook(env, userId, change.add));
-    return Response.json(await deleteFromCookbook(env, userId, change.delete));
+    return Response.json(await change.run(env, userId));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     return refused(error);
@@ -247,26 +248,38 @@ const parseJSON = (text: string): unknown => {
   }
 };
 
-type CookbookChange =
-  | { error: string }
-  | { save: Parameters<typeof saveToCookbook>[2] }
-  | { delete: Parameters<typeof deleteFromCookbook>[2] }
-  | { add: string };
-
 const isVersion = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+const NOT_A_VERSION = { error: "That isn't a version of a recipe." };
 
-function readCookbookChange(what: "save" | "delete" | "add", body: unknown): CookbookChange {
-  if (!isObject(body)) return { error: "Send the recipe as JSON." };
-  const { slug, version, recipe } = body;
-  if (!isSlug(slug)) return { error: "The recipe's name must be lowercase letters, numbers and dashes." };
-  // Only the public recipe's name: what it holds is read from the site's own
-  // files, never taken from the request.
-  if (what === "add") return { add: slug };
-  if (version !== undefined && !isVersion(version)) return { error: "That isn't a version of a recipe." };
-  if (what === "delete") return version === undefined ? { error: "Say which version of the recipe to delete." } : { delete: { slug, version } };
-  if (!isObject(recipe)) return { error: "Send the recipe to save." };
-  return { save: { slug, recipe, version } };
-}
+// Each cookbook action: what it's called in a refusal, and its request read
+// and checked (its slug already is), giving what's wrong with it or how to
+// run it. One entry for every action in COOKBOOK_ACTIONS: the type check
+// fails without it.
+type Read = { error: string } | { run(env: Env, userId: string): Promise<unknown> };
+const ACTIONS: { [A in CookbookAction]: { doing: string; read(body: Record<string, unknown> & { slug: string }): Read } } = {
+  save: {
+    doing: "Saving",
+    read: ({ slug, version, recipe }) => {
+      if (version !== undefined && !isVersion(version)) return NOT_A_VERSION;
+      if (!isObject(recipe)) return { error: "Send the recipe to save." };
+      return { run: (env, userId) => saveToCookbook(env, userId, { slug, recipe, version }) };
+    },
+  },
+  delete: {
+    doing: "Saving",
+    read: ({ slug, version }) => {
+      if (version === undefined) return { error: "Say which version of the recipe to delete." };
+      if (!isVersion(version)) return NOT_A_VERSION;
+      return { run: (env, userId) => deleteFromCookbook(env, userId, { slug, version }) };
+    },
+  },
+  add: {
+    doing: "Adding to your cookbook",
+    // Only the public recipe's name: what it holds is read from the site's
+    // own files, never taken from the request.
+    read: ({ slug }) => ({ run: (env, userId) => addToCookbook(env, userId, slug) }),
+  },
+};
 
 // The signed-in person's GitHub token. Better Auth renews GitHub's 8-hour
 // token itself when it has run out; null when it can't (sign in again).

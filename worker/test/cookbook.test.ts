@@ -5,6 +5,7 @@
 import { env } from "cloudflare:test";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
+import { COOKBOOK_ACTIONS, type CookbookAction } from "../src/cookbook.ts";
 import { SITE, browser, invite, newDay, publicRecipes, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
 
 // Each test, and each run of a law, starts a new day: these save more than a
@@ -186,7 +187,7 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
   // taken, a version, a link) or a copy's name (Jacob's public recipes here,
   // jacobs() below, share names with the cookbooks').
   const change = fc.record({
-    what: fc.constantFrom("save", "delete", "add"),
+    what: fc.constantFrom(...COOKBOOK_ACTIONS),
     slug: fc.constantFrom(...SLUGS),
     version: fc.option(fc.integer({ min: 1, max: 3 }), { nil: undefined }),
     title: fc.constantFrom("Pesto", "Dal", "Salsa Roja"),
@@ -204,9 +205,7 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
     const run = async (changes: Change[]) => {
       const answers = [];
       for (const c of changes) {
-        const body = c.what === "save"
-          ? { slug: c.slug, version: c.version, recipe: valid(c.title, c.linkTo ? { ingredients: [{ qty: "1", item: "Base", recipe: c.linkTo }] } : {}) }
-          : c.what === "add" ? { slug: c.slug } : { slug: c.slug, version: c.version };
+        const body = bodyFor[c.what]({ slug: c.slug, version: c.version, recipe: valid(c.title, c.linkTo ? { ingredients: [{ qty: "1", item: "Base", recipe: c.linkTo }] } : {}) });
         const res = await send(browser({ assets: publicRecipes(jacobs()) }, a.jar), `/api/cookbook/${c.what}`, body);
         answers.push([res.status, await res.json()]);
       }
@@ -246,6 +245,15 @@ const send = (b: ReturnType<typeof browser>, path: string, body: unknown, header
 const valid = (title: string, extra: Record<string, unknown> = {}) => ({
   title, category: "cooking", time: { total: 20 }, ingredients: [{ qty: "1", item: "Onion" }], steps: ["Cook it."], tags: { ingredients: ["beef"] }, ...extra,
 });
+// A request for each cookbook action, from one of the laws' random changes:
+// an entry for every action in COOKBOOK_ACTIONS, or the type check fails.
+type Asked = { slug: string; version?: number; recipe: unknown };
+const bodyFor: { [A in CookbookAction]: (c: Asked) => Record<string, unknown> } = {
+  save: ({ slug, version, recipe: sent }) => ({ slug, version, recipe: sent }),
+  delete: ({ slug, version }) => ({ slug, version }),
+  add: ({ slug }) => ({ slug }),
+};
+
 // Jacob's public recipes, for the laws' adds (Add to my cookbook reads them
 // from the site's files: publicRecipes in browser.ts). They share names with
 // the laws' cookbooks, and link to each other.
@@ -454,7 +462,7 @@ describe(`a member's changes only count from the site's own pages: law (seed ${s
     fc.webUrl().map((u) => new URL(u).origin),
   ).filter((o) => o !== SITE);
   const change = fc.record({
-    what: fc.constantFrom("save", "delete", "add"),
+    what: fc.constantFrom(...COOKBOOK_ACTIONS),
     slug: fc.constantFrom(...SLUGS),
     version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }),
   });
@@ -465,7 +473,7 @@ describe(`a member's changes only count from the site's own pages: law (seed ${s
       await env.DB.prepare(`delete from "recipe" where "userId" = (select "id" from "user" where "email" = 'cook-a@example.com')`).run();
       await putRecipes("cook-a@example.com", mine);
       const before = await (await b.fetch("/api/cookbook")).json();
-      const body = c.what === "save" ? { slug: c.slug, version: c.version, recipe: valid("Changed") } : c.what === "add" ? { slug: c.slug } : { slug: c.slug, version: c.version ?? 1 };
+      const body = bodyFor[c.what]({ slug: c.slug, version: c.version, recipe: valid("Changed") });
       const res = await browser({ assets: publicRecipes(jacobs()) }, b.jar).fetch(`/api/cookbook/${c.what}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
       expect(res.status, `${c.what} from "${origin}"`).toBe(403);
       expect(await (await b.fetch("/api/cookbook")).json()).toEqual(before);

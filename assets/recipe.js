@@ -58,10 +58,11 @@
     // Signed out, even while the cookbook is still being asked about.
     let gone = false;
     window.SSS.onSignOut(() => { gone = true; box.remove(); note.remove(); });
-    const { copyOf, addToCookbook } = await import("./recipe-source.mjs");
-    const { member, copy } = await copyOf(slug);
+    const [{ myCookbook, addToCookbook }, { copyOf }] = await Promise.all([import("./recipe-source.mjs"), import("./recipe-list.mjs")]);
+    const cookbook = await myCookbook();
     const row = root.querySelector(".start-row");
-    if (!member || !row || gone) return;
+    if (!cookbook || !row || gone) return;
+    const copy = copyOf(cookbook, slug);
     row.append(box);
     row.after(note);
     const linkTo = (to) => {

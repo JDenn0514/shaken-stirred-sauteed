@@ -7,7 +7,16 @@ import checks, { type IndexEntry, type Recipe, type Vocabulary } from "../../ass
 import vocabulary from "../../recipes/vocabulary.json";
 import { Refusal } from "./github.ts";
 import { LIMITS, reached } from "./limits.ts";
+import { twice } from "./retry.ts";
 import { PROBLEMS, checkSave, isSlug } from "./recipes.ts";
+
+// What a member can do to their cookbook: POST /api/cookbook/<action>. One
+// list, which the Worker's route (index.ts, an entry for each, or the type
+// check fails) and the access laws (worker/test/access-laws.test.ts) are both
+// built from, so a new action can't be half added.
+export const COOKBOOK_ACTIONS = ["save", "delete", "add"] as const;
+export type CookbookAction = (typeof COOKBOOK_ACTIONS)[number];
+export const isCookbookAction = (name: unknown): name is CookbookAction => (COOKBOOK_ACTIONS as readonly unknown[]).includes(name);
 
 // The index entries of all a member's recipes, in the same shape and order
 // (by title) as recipes/index.json, so the recipes page lists them the same
@@ -45,69 +54,73 @@ const taken = (slug: string) => `There's already a recipe called “${slug}” i
 // recipe it links to is still there, so a delete at the same moment can't
 // leave it with a broken link (the delete has the same guard the other way).
 // If such a delete got in first, it's checked once more, which says so.
-export async function saveToCookbook(env: Env, userId: string, change: { slug: string; recipe: Recipe; version?: number }, again = true): Promise<{ slug: string; title: unknown; version: number }> {
+export async function saveToCookbook(env: Env, userId: string, change: { slug: string; recipe: Recipe; version?: number }): Promise<{ slug: string; title: unknown; version: number }> {
   const { slug, recipe, version } = change;
-  const index = await listCookbook(env, userId);
-  // A new recipe needs room in the cookbook (LIMITS.recipes); an edit doesn't.
-  if (version === undefined && index.length >= LIMITS.recipes) throw reached("recipes");
-  const { problems, patched } = checkSave(slug, recipe, vocab, index);
-  if (problems.length) throw new Refusal(422, PROBLEMS, { problems });
-  const mine = patched.find((e) => e.slug === slug)!;
-  const linksTo = JSON.stringify((mine.links ?? []).map((l) => l.recipe));
-  const linksThere = `not exists (select 1 from json_each(?6) as "to" where not exists (select 1 from "recipe" where "userId" = ?1 and "slug" = "to"."value"))`;
-  // Checked again as it's written, so two new recipes at once can't both take the last place.
-  const room = `(select count(*) from "recipe" where "userId" = ?1) < ?7`;
-  const now = new Date().toISOString();
-  const written = version === undefined
-    ? await env.DB.prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "createdAt", "updatedAt") select ?1, ?2, ?3, ?4, 1, ?5, ?5 where ${linksThere} and ${room} on conflict do nothing`)
-      .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo, LIMITS.recipes).run()
-    : await env.DB.prepare(`update "recipe" set "recipe" = ?3, "entry" = ?4, "version" = "version" + 1, "updatedAt" = ?5 where "userId" = ?1 and "slug" = ?2 and "version" = ?7 and ${linksThere}`)
-      .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo, version).run();
-  if (written.meta.changes) return { slug, title: recipe.title, version: version === undefined ? 1 : version + 1 };
-  const there = await openRecipe(env, userId, slug);
-  // Not there, and the cookbook filled up since it was read.
-  if (version === undefined && !there && (await listCookbook(env, userId)).length >= LIMITS.recipes) throw reached("recipes");
-  // Still as it was opened, so a recipe it links to has just gone.
-  if (version === undefined ? !there : there?.version === version) {
-    if (again) return saveToCookbook(env, userId, change, false);
-    throw new Refusal(409, CHANGED);
-  }
-  if (version === undefined) throw new Refusal(409, taken(slug));
-  if (there) throw new Refusal(409, CHANGED);
-  throw new Refusal(404, NOT_FOUND);
+  return twice(async () => {
+    const index = await listCookbook(env, userId);
+    // A new recipe needs room in the cookbook (LIMITS.recipes); an edit doesn't.
+    if (version === undefined && index.length >= LIMITS.recipes) throw reached("recipes");
+    const { problems, patched } = checkSave(slug, recipe, vocab, index);
+    if (problems.length) throw new Refusal(422, PROBLEMS, { problems });
+    const mine = patched.find((e) => e.slug === slug)!;
+    const linksTo = JSON.stringify((mine.links ?? []).map((l) => l.recipe));
+    const linksThere = `not exists (select 1 from json_each(?6) as "to" where not exists (select 1 from "recipe" where "userId" = ?1 and "slug" = "to"."value"))`;
+    // Checked again as it's written, so two new recipes at once can't both take the last place.
+    const room = `(select count(*) from "recipe" where "userId" = ?1) < ?7`;
+    const now = new Date().toISOString();
+    const written = version === undefined
+      ? await env.DB.prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "createdAt", "updatedAt") select ?1, ?2, ?3, ?4, 1, ?5, ?5 where ${linksThere} and ${room} on conflict do nothing`)
+        .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo, LIMITS.recipes).run()
+      : await env.DB.prepare(`update "recipe" set "recipe" = ?3, "entry" = ?4, "version" = "version" + 1, "updatedAt" = ?5 where "userId" = ?1 and "slug" = ?2 and "version" = ?7 and ${linksThere}`)
+        .bind(userId, slug, JSON.stringify(recipe), JSON.stringify(mine), now, linksTo, version).run();
+    if (written.meta.changes) return { slug, title: recipe.title, version: version === undefined ? 1 : version + 1 };
+    const there = await openRecipe(env, userId, slug);
+    // Not there, and the cookbook filled up since it was read.
+    if (version === undefined && !there && (await listCookbook(env, userId)).length >= LIMITS.recipes) throw reached("recipes");
+    // Still as it was opened, so a recipe it links to has just gone: once more.
+    if (version === undefined ? !there : there?.version === version) return null;
+    if (version === undefined) throw new Refusal(409, taken(slug));
+    if (there) throw new Refusal(409, CHANGED);
+    throw new Refusal(404, NOT_FOUND);
+  }, CHANGED);
 }
 
 // Deletes one of a member's recipes: { slug, version }. Refused while another
 // of their recipes links to it, so nothing of theirs is left with a broken link.
-export async function deleteFromCookbook(env: Env, userId: string, change: { slug: string; version: number }, again = true): Promise<{ slug: string; title: string }> {
+export async function deleteFromCookbook(env: Env, userId: string, change: { slug: string; version: number }): Promise<{ slug: string; title: string }> {
   const { slug, version } = change;
-  const found = await openRecipe(env, userId, slug);
-  if (!found) throw new Refusal(404, NOT_FOUND);
-  if (found.version !== version) throw new Refusal(409, CHANGED);
-  const usedBy = checks.linkedFrom(await listCookbook(env, userId), slug).filter((l) => l.slug !== slug);
-  if (usedBy.length) {
-    const says = usedBy.map((l) => `${l.title} uses this recipe for its "${l.item}"`);
-    throw new Refusal(409, `${says.join("; ")}. Take ${usedBy.length === 1 ? "that link" : "those links"} out first.`, { usedBy });
-  }
-  // Only while it's still that version and still nothing links to it, should
-  // another save have come in since.
-  const gone = await env.DB.prepare(`delete from "recipe" where "userId" = ?1 and "slug" = ?2 and "version" = ?3 and not exists
-    (select 1 from "recipe" as "other", json_each("other"."entry", '$.links') as "link" where "other"."userId" = ?1 and "other"."slug" != ?2 and json_extract("link"."value", '$.recipe') = ?2)`)
-    .bind(userId, slug, version).run();
-  // Not gone: changed, or linked to since. Checked once more, which says which.
-  if (!gone.meta.changes) {
-    if (again) return deleteFromCookbook(env, userId, change, false);
-    throw new Refusal(409, CHANGED);
-  }
-  const { title } = found.recipe as Recipe;
-  return { slug, title: typeof title === "string" && title ? title : slug };
+  return twice(async () => {
+    const found = await openRecipe(env, userId, slug);
+    if (!found) throw new Refusal(404, NOT_FOUND);
+    if (found.version !== version) throw new Refusal(409, CHANGED);
+    const usedBy = checks.linkedFrom(await listCookbook(env, userId), slug).filter((l) => l.slug !== slug);
+    if (usedBy.length) {
+      const says = usedBy.map((l) => `${l.title} uses this recipe for its "${l.item}"`);
+      throw new Refusal(409, `${says.join("; ")}. Take ${usedBy.length === 1 ? "that link" : "those links"} out first.`, { usedBy });
+    }
+    // Only while it's still that version and still nothing links to it, should
+    // another save have come in since.
+    const gone = await env.DB.prepare(`delete from "recipe" where "userId" = ?1 and "slug" = ?2 and "version" = ?3 and not exists
+      (select 1 from "recipe" as "other", json_each("other"."entry", '$.links') as "link" where "other"."userId" = ?1 and "other"."slug" != ?2 and json_extract("link"."value", '$.recipe') = ?2)`)
+      .bind(userId, slug, version).run();
+    // Not gone: changed, or linked to since. Once more, which says which.
+    if (!gone.meta.changes) return null;
+    const { title } = found.recipe as Recipe;
+    return { slug, title: typeof title === "string" && title ? title : slug };
+  }, CHANGED);
 }
 
 // Add to my cookbook (ADR 0002): a copy of one of Jacob's public recipes, and
 // of the recipes it links to, read from the site's own files (env.ASSETS),
 // never from the request. All of them are written in one statement, so
 // either every one is copied or none is.
-export async function addToCookbook(env: Env, userId: string, slug: string, again = true): Promise<{ slug: string; title: string; added: boolean }> {
+export async function addToCookbook(env: Env, userId: string, slug: string): Promise<{ slug: string; title: string; added: boolean }> {
+  return twice(() => addOnce(env, userId, slug), "Your cookbook changed while this was being added. Try again.");
+}
+
+// One try at Add to my cookbook: null when the cookbook changed while it was
+// being read and written, to be tried once more.
+async function addOnce(env: Env, userId: string, slug: string): Promise<{ slug: string; title: string; added: boolean } | null> {
   // Already added: its copy, whatever it's called now.
   const copied = await copiesOf(env, userId);
   const already = copied.get(slug);
@@ -115,8 +128,7 @@ export async function addToCookbook(env: Env, userId: string, slug: string, agai
     const copy = await openRecipe(env, userId, already);
     if (copy) return { slug: already, title: String((copy.recipe as Recipe).title), added: false };
     // Deleted on another device just now: once more, which copies it anew.
-    if (again) return addToCookbook(env, userId, slug, false);
-    throw new Refusal(409, "Your cookbook changed while this was being added. Try again.");
+    return null;
   }
   const found = await publicRecipes(env, slug, copied);
   if (!found.size) throw new Refusal(404, "There's no recipe of Jacob's with that name.");
@@ -135,7 +147,7 @@ export async function addToCookbook(env: Env, userId: string, slug: string, agai
     named.set(from, to);
   }
   const copies = [...found].map(([from, recipe]) => ({
-    from, slug: named.get(from)!, recipe: relinked(credited(env, from, recipe), (to) => named.get(to) ?? to),
+    from, slug: named.get(from)!, recipe: checks.relinked(credited(env, from, recipe), (to) => named.get(to) ?? to),
   }));
   // Each checked as a save is, children first, so its links are there.
   const rows = [];
@@ -151,7 +163,7 @@ export async function addToCookbook(env: Env, userId: string, slug: string, agai
   // got in since the cookbook was read. SQLite works out the rows to insert
   // before inserting any, so these see the cookbook as it was.
   // The old copies the new ones link to, each still the copy of that public recipe.
-  const linked = new Set(copies.flatMap((c) => linksOf(c.recipe)));
+  const linked = new Set(copies.flatMap((c) => checks.linksOf(c.recipe)));
   const reused = JSON.stringify([...copied].filter(([from, to]) => linked.has(to) && !found.has(from)).map(([from, to]) => ({ slug: to, from })));
   const now = new Date().toISOString();
   const written = await env.DB.prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "copiedFrom", "createdAt", "updatedAt")
@@ -163,10 +175,7 @@ export async function addToCookbook(env: Env, userId: string, slug: string, agai
     .bind(userId, JSON.stringify(rows), now, LIMITS.recipes, reused).run();
   // Something changed in between: once more from the cookbook as it is now,
   // which refuses with the reason (the limit) or makes the copies anew.
-  if (!written.meta.changes) {
-    if (again) return addToCookbook(env, userId, slug, false);
-    throw new Refusal(409, "Your cookbook changed while this was being added. Try again.");
-  }
+  if (!written.meta.changes) return null;
   // The one asked for is last.
   const asked = copies.at(-1)!;
   return { slug: asked.slug, title: String(asked.recipe.title), added: true };
@@ -197,31 +206,12 @@ async function publicRecipes(env: Env, slug: string, copied: Map<string, string>
       if (!from) return;
       throw new Refusal(422, `${String(from.title)} uses a recipe of Jacob's that isn't on the site (“${at}”), so it can't be copied.`);
     }
-    for (const to of linksOf(recipe)) await visit(to, recipe);
+    for (const to of checks.linksOf(recipe)) await visit(to, recipe);
     found.set(at, recipe);
   };
   await visit(slug);
   return found.has(slug) ? found : new Map();
 }
-
-// The ingredients of a recipe, in groups ({ group, items }) or not.
-const ingredientsOf = (recipe: Recipe): unknown[] =>
-  (Array.isArray(recipe.ingredients) ? recipe.ingredients : []).flatMap((i) => (Array.isArray((i as { items?: unknown })?.items) ? (i as { items: unknown[] }).items : [i]));
-// A recipe with each ingredient's link (its "recipe") changed by `to`.
-function relinked(recipe: Recipe, to: (slug: string) => string): Recipe {
-  const one = (i: unknown) => {
-    const link = (i as { recipe?: unknown })?.recipe;
-    return typeof link === "string" ? { ...(i as object), recipe: to(link) } : i;
-  };
-  if (!Array.isArray(recipe.ingredients)) return recipe;
-  const ingredients = recipe.ingredients.map((i) => (Array.isArray((i as { items?: unknown })?.items) ? { ...(i as object), items: (i as { items: unknown[] }).items.map(one) } : one(i)));
-  return { ...recipe, ingredients } as Recipe;
-}
-
-// The names of the recipes a recipe's ingredients link to. A link that can't
-// be a recipe's name is left to the checker, which refuses it.
-const linksOf = (recipe: Recipe) => ingredientsOf(recipe)
-  .map((i) => (i as { recipe?: unknown })?.recipe).filter((to): to is string => typeof to === "string" && isSlug(to));
 
 // One of the public recipes, as the site serves it, or null when there's none
 // by that name.

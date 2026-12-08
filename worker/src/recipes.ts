@@ -8,10 +8,11 @@
 //   Changes to other recipes don't matter: only this recipe's index entry is
 //   replaced, in main's index as it is now.
 // - If main moves between reading it and committing, it's tried once more from
-//   the new main.
+//   the new main (twice, src/retry.ts).
 import checks, { type IndexEntry, type Recipe, type Vocabulary } from "../../assets/recipe-checks.js";
 import { formatRecipe } from "./format.ts";
 import { type GitHub, Refusal, blobSha } from "./github.ts";
+import { twice } from "./retry.ts";
 
 const { checkRecipe, checkLinks, indexEntry, linkedFrom, patchIndex } = checks;
 
@@ -99,7 +100,7 @@ export async function saveRecipe(gh: GitHub, { slug, recipe, baseSha }: { slug: 
     const made = await gh.commit(commit, tree, { [pathOf(slug)]: text, [INDEX]: formatIndex(patched) }, message);
     if (!(await gh.moveMain(made))) return null;
     return { slug, title: recipe.title, sha: await blobSha(text), commit: made };
-  });
+  }, CHANGED);
 }
 
 // { slug, baseSha }: refused while another recipe links to this one.
@@ -118,17 +119,8 @@ export async function deleteRecipe(gh: GitHub, { slug, baseSha }: { slug: string
     const made = await gh.commit(commit, tree, { [pathOf(slug)]: null, [INDEX]: formatIndex(patchIndex(index, slug, null)) }, `Delete ${oneLine(title, slug)}`);
     if (!(await gh.moveMain(made))) return null;
     return { slug, title, commit: made };
-  });
+  }, CHANGED);
 }
 
 // The index as the build script writes it.
 const formatIndex = (index: IndexEntry[]) => `${JSON.stringify(index, null, 2)}\n`;
-
-// Runs a save; if main moved before it could commit (null), once more from the new main.
-async function twice<T>(attempt: () => Promise<T | null>): Promise<T> {
-  for (let n = 0; n < 2; n++) {
-    const done = await attempt();
-    if (done) return done;
-  }
-  throw new Refusal(409, CHANGED);
-}

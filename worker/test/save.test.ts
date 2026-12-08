@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import checks, { type IndexEntry, type Recipe } from "../../assets/recipe-checks.js";
 import vocab from "../../recipes/vocabulary.json";
 import { formatRecipe } from "../src/format.ts";
+import { COOKBOOK_ACTIONS } from "../src/cookbook.ts";
 import worker from "../src/index.ts";
 import { type Browser, SITE, browser, invite, newDay, signIn, signInWithGoogle } from "./browser.ts";
 
@@ -457,7 +458,7 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
   it("a member never changes main, whatever they send", async () => {
     await invite("save-member@example.com");
     const { b: member } = await signInWithGoogle("saveMember");
-    const theirs = fc.record({ to: fc.constantFrom("/api/cookbook/save", "/api/cookbook/delete", "/api/cookbook/add"), version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }) });
+    const theirs = fc.record({ to: fc.constantFrom(...COOKBOOK_ACTIONS.map((action) => `/api/cookbook/${action}`)), version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }) });
     await fc.assert(fc.asyncProperty(change, fc.option(theirs, { nil: undefined }), async (c, cookbook) => {
       // A new day each time, so each save gets as far as it can.
       await newDay();

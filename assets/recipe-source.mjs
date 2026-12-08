@@ -91,26 +91,24 @@ export async function openRecipe(slug) {
   return recipe ? { recipe } : { error: "Couldn't open your recipe. Try again in a minute." };
 }
 
-// Add to my cookbook, on one of Jacob's recipes (docs/specs/multi-user-design.md,
-// stories 44 to 53). Whether the person signed in is a member, and the slug
-// of their copy of Jacob's recipe `slug` when they've already added it (their
-// cookbook's list says what each copy was copied from): { member, copy }.
-// Anyone else, or a cookbook that can't be reached, gets { member: false }, so
-// nothing is offered.
-export async function copyOf(slug) {
-  if (!signedIn()) return { member: false, copy: null };
+// The signed-in member's cookbook (its recipes' index entries, a copy's with
+// the public recipe it came from), for Add to my cookbook on Jacob's recipe
+// page (copyOf in assets/recipe-list.mjs finds a copy in it). null for anyone
+// else, who has no cookbook (a visitor, the owner), and when it can't be
+// reached, so nothing is offered.
+export async function myCookbook() {
+  if (!signedIn()) return null;
   let res;
   try {
     res = await fetch("/api/cookbook", { cache: "no-store" });
   } catch {
-    return { member: false, copy: null };
+    return null;
   }
   if (res.status === 401) ended();
   // 404: the owner, who has no cookbook.
-  if (!res.ok) return { member: false, copy: null };
-  const list = await res.json().catch(() => []);
-  const copy = Array.isArray(list) ? list.find((e) => e?.copiedFrom === slug) : null;
-  return { member: true, copy: typeof copy?.slug === "string" ? copy.slug : null };
+  if (!res.ok) return null;
+  const list = await res.json().catch(() => null);
+  return Array.isArray(list) ? list : null;
 }
 
 // Copies Jacob's recipe `slug`, and those it links to, into the member's

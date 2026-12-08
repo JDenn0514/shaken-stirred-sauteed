@@ -124,3 +124,11 @@ export function toggle(state, dim, value) {
 }
 
 export const clearAll = (state) => ({ ...state, sel: {} });
+
+// The slug of a member's copy of Jacob's recipe `slug` in their cookbook
+// (GET /api/cookbook, whose copies say what they were copied from), or null
+// when they haven't added it. For Add to my cookbook on Jacob's recipe page.
+export function copyOf(cookbook, slug) {
+  const copy = Array.isArray(cookbook) ? cookbook.find((e) => e?.copiedFrom === slug && typeof e.slug === "string") : null;
+  return copy ? copy.slug : null;
+}

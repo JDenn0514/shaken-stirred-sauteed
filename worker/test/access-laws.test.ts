@@ -7,6 +7,7 @@
 import { env } from "cloudflare:test";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
+import { COOKBOOK_ACTIONS } from "../src/cookbook.ts";
 import { type Browser, browser, signIn, signInWithGoogle } from "./browser.ts";
 
 // The Worker's code, as text.
@@ -63,6 +64,12 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
     expect([...named].filter((p) => !ROUTES.includes(p)), "add these to ROUTES in access-laws.test.ts").toEqual([]);
   });
 
+  // Each of a member's cookbook actions (POST /api/cookbook/<action>) is
+  // built from one list, so its route may not be written out in the code.
+  it("cover every cookbook action", () => {
+    expect(COOKBOOK_ACTIONS.map((a) => `/api/cookbook/${a}`).filter((p) => !ROUTES.includes(p)), "add these to ROUTES in access-laws.test.ts").toEqual([]);
+  });
+
   it("signed out, every route but sign-in's own answers 401, whatever the cookie", async () => {
     await fc.assert(fc.asyncProperty(path.filter((p) => !PUBLIC.has(new URL(p, "https://x.test").pathname)), method, forged, async (p, m, cookie) => {
       const res = await browser().fetch(p, { method: m, headers: cookie ? { Cookie: cookie } : {} });
@@ -99,7 +106,8 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
   // but "who's signed in", getting a web page for the intake (POST, sent no
   // address, so 400) and their cookbook: its list and its recipes, which
   // only answer GET (this member's cookbook is empty, so every recipe is 404),
-  // and its save, delete and add, which answer POST (sent nothing, so 400).
+  // and its actions (COOKBOOK_ACTIONS: save, delete, add), which answer POST
+  // (sent nothing, so 400).
   // Never 401, which would sign them out of the pages, and never anything the owner would get.
   it("a member gets 404 from every route but who's signed in, getting a web page and their cookbook", async () => {
     await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('law-member@example.com', ?)`).bind(new Date().toISOString()).run();
@@ -108,7 +116,7 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
     await fc.assert(fc.asyncProperty(owned, method, async (p, m) => {
       const res = await member.fetch(p, { method: m });
       const at = new URL(p, "https://x.test").pathname;
-      const changes = at === "/api/cookbook/save" || at === "/api/cookbook/delete" || at === "/api/cookbook/add";
+      const changes = COOKBOOK_ACTIONS.some((a) => at === `/api/cookbook/${a}`);
       const expected = at === "/api/cookbook" ? (m === "GET" ? 200 : 405)
         : at === "/api/fetch" ? (m === "POST" ? 400 : 405)
         : changes && m === "POST" ? 400
