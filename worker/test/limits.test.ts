@@ -245,7 +245,7 @@ describe("the daily clean-up", () => {
 });
 
 // Security rule 2 for the usage table: whatever one member uses, the other's
-// allowance is untouched, and the first gets the same answers whatever the
+// counts are untouched, and the first gets the same answers whatever the
 // other has used. ACCESS_SEED=<seed> replays it, as for the access laws.
 const seed = Number(env.ACCESS_SEED) || Date.now() % 2 ** 31;
 describe(`the usage ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
@@ -265,7 +265,7 @@ describe(`the usage ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
       await start(mine, theirs);
       const answers = [];
       for (const [i, what] of actions.entries()) answers.push((await act(a.b, what, i)).status);
-      // The other's allowance is as it was: their next save and fetch answer as their own counts say.
+      // The other's counts are as they were: their next save and fetch answer as their own counts say.
       expect((await act(other.b, "save", 99)).status).toBe(theirs[0] < 100 ? 200 : 429);
       expect((await act(other.b, "fetch", 0)).status).toBe(theirs[1] < 30 ? 200 : 429);
       // The same actions, with the other having used something else, answer the same.
