@@ -90,3 +90,45 @@ export async function openRecipe(slug) {
   const recipe = res.ok ? await res.json().then((body) => body.recipe, () => null) : null;
   return recipe ? { recipe } : { error: "Couldn't open your recipe. Try again in a minute." };
 }
+
+// Add to my cookbook, on one of Jacob's recipes (docs/specs/multi-user-design.md,
+// stories 44 to 53). Whether the person signed in is a member, and the slug
+// of their copy of Jacob's recipe `slug` when they've already added it (their
+// cookbook's list says what each copy was copied from): { member, copy }.
+// Anyone else, or a cookbook that can't be reached, gets { member: false }, so
+// nothing is offered.
+export async function copyOf(slug) {
+  if (!signedIn()) return { member: false, copy: null };
+  let res;
+  try {
+    res = await fetch("/api/cookbook", { cache: "no-store" });
+  } catch {
+    return { member: false, copy: null };
+  }
+  if (res.status === 401) ended();
+  // 404: the owner, who has no cookbook.
+  if (!res.ok) return { member: false, copy: null };
+  const list = await res.json().catch(() => []);
+  const copy = Array.isArray(list) ? list.find((e) => e?.copiedFrom === slug) : null;
+  return { member: true, copy: typeof copy?.slug === "string" ? copy.slug : null };
+}
+
+// Copies Jacob's recipe `slug`, and those it links to, into the member's
+// cookbook. Only its name is sent: the Worker reads the recipe from the site's
+// own files. { copy, added } (added false when it was already there), or
+// { error } saying why not.
+export async function addToCookbook(slug) {
+  let res;
+  try {
+    res = await fetch("/api/cookbook/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug }) });
+  } catch {
+    return { error: "Couldn't reach your cookbook. Check your connection and try again." };
+  }
+  if (res.status === 401) {
+    ended();
+    return { error: "Sign in to add recipes to your cookbook." };
+  }
+  const body = await res.json().catch(() => null);
+  if (res.ok && typeof body?.slug === "string") return { copy: body.slug, added: body.added !== false };
+  return { error: typeof body?.error === "string" ? body.error : "Couldn't add this recipe. Try again in a minute." };
+}

@@ -5,7 +5,7 @@
 import { env } from "cloudflare:test";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SITE, browser, invite, newDay, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
+import { SITE, browser, invite, newDay, publicRecipes, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
 
 // Each test, and each run of a law, starts a new day: these save more than a
 // day's limit, and limits.test.ts is where the limits are tested.
@@ -180,19 +180,20 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
     }), { numRuns: 60, seed });
   });
 
-  // Saving and deleting: whatever one member sends, the other's cookbook is
-  // untouched, and every answer is the same as when the other has no recipes
-  // at all, so nothing about theirs leaks through a refusal (a name taken, a
-  // version, a link).
+  // Saving, deleting and adding: whatever one member sends, the other's
+  // cookbook is untouched, and every answer is the same as when the other has
+  // no recipes at all, so nothing about theirs leaks through a refusal (a name
+  // taken, a version, a link) or a copy's name (Jacob's public recipes here,
+  // jacobs() below, share names with the cookbooks').
   const change = fc.record({
-    what: fc.constantFrom("save", "delete"),
+    what: fc.constantFrom("save", "delete", "add"),
     slug: fc.constantFrom(...SLUGS),
     version: fc.option(fc.integer({ min: 1, max: 3 }), { nil: undefined }),
     title: fc.constantFrom("Pesto", "Dal", "Salsa Roja"),
     linkTo: fc.option(fc.constantFrom(...SLUGS), { nil: undefined }),
   });
   type Change = typeof change extends fc.Arbitrary<infer T> ? T : never;
-  it("what one member saves or deletes never touches the other's cookbook, and answers as if the other had none", async () => {
+  it("what one member saves, deletes or adds never touches the other's cookbook, and answers as if the other had none", async () => {
     const { b: a } = await signInWithGoogle("cookA");
     const { b: other } = await signInWithGoogle("cookB");
     const clear = (email: string) => env.DB.prepare(`delete from "recipe" where "userId" = (select "id" from "user" where "email" = ?)`).bind(email).run();
@@ -205,17 +206,23 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
       for (const c of changes) {
         const body = c.what === "save"
           ? { slug: c.slug, version: c.version, recipe: valid(c.title, c.linkTo ? { ingredients: [{ qty: "1", item: "Base", recipe: c.linkTo }] } : {}) }
-          : { slug: c.slug, version: c.version };
-        const res = await send(a, `/api/cookbook/${c.what}`, body);
+          : c.what === "add" ? { slug: c.slug } : { slug: c.slug, version: c.version };
+        const res = await send(browser({ assets: publicRecipes(jacobs()) }, a.jar), `/api/cookbook/${c.what}`, body);
         answers.push([res.status, await res.json()]);
       }
       return answers;
     };
-    await fc.assert(fc.asyncProperty(cookbook, cookbook, fc.array(change, { maxLength: 6 }), async (mine, theirs, changes) => {
+    // Some of the other's recipes are their copies of Jacob's, so a mix-up
+    // over whose copy is whose would show.
+    const copiedFrom = fc.array(fc.constantFrom(...Object.keys(jacobs())), { maxLength: 3 });
+    await fc.assert(fc.asyncProperty(cookbook, cookbook, copiedFrom, fc.array(change, { maxLength: 6 }), async (mine, theirs, theirCopies, changes) => {
       for (const email of ["cook-a@example.com", "cook-b@example.com"]) await clear(email);
       await newDay();
       await putRecipes("cook-a@example.com", mine);
       await putRecipes("cook-b@example.com", theirs);
+      for (const [i, slug] of Object.keys(theirs).slice(0, theirCopies.length).entries()) {
+        await env.DB.prepare(`update "recipe" set "copiedFrom" = ? where "slug" = ? and "userId" = (select "id" from "user" where "email" = 'cook-b@example.com')`).bind(theirCopies[i], slug).run();
+      }
       const before = await everything(other);
       const withTheirs = await run(changes);
       const after = await everything(a);
@@ -238,6 +245,14 @@ const send = (b: ReturnType<typeof browser>, path: string, body: unknown, header
   b.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 const valid = (title: string, extra: Record<string, unknown> = {}) => ({
   title, category: "cooking", time: { total: 20 }, ingredients: [{ qty: "1", item: "Onion" }], steps: ["Cook it."], tags: { ingredients: ["beef"] }, ...extra,
+});
+// Jacob's public recipes, for the laws' adds (Add to my cookbook reads them
+// from the site's files: publicRecipes in browser.ts). They share names with
+// the laws' cookbooks, and link to each other.
+const jacobs = () => ({
+  "pesto": valid("Pesto"), "salsa": valid("Salsa Roja"),
+  "tacos": valid("Tacos", { ingredients: [{ qty: "1 cup", item: "Salsa", recipe: "salsa" }] }),
+  "dal": valid("Dal", { ingredients: [{ qty: "1", item: "Pesto", recipe: "pesto" }, { qty: "1", item: "Tacos", recipe: "tacos" }] }),
 });
 
 describe("POST /api/cookbook/save", () => {
@@ -431,7 +446,7 @@ describe("POST /api/cookbook/delete", () => {
 });
 
 // Security rule 4 (docs/specs/multi-user-security.md): a member's changes only
-// count from the site's own pages. Random saves and deletes, from any other
+// count from the site's own pages. Random saves, deletes and adds, from any other
 // site's address or none, are refused and change nothing.
 describe(`a member's changes only count from the site's own pages: law (seed ${seed})`, { timeout: 30_000 }, () => {
   const elsewhere = fc.oneof(
@@ -439,19 +454,19 @@ describe(`a member's changes only count from the site's own pages: law (seed ${s
     fc.webUrl().map((u) => new URL(u).origin),
   ).filter((o) => o !== SITE);
   const change = fc.record({
-    what: fc.constantFrom("save", "delete"),
+    what: fc.constantFrom("save", "delete", "add"),
     slug: fc.constantFrom(...SLUGS),
     version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }),
   });
-  it("from anywhere else, every save and delete is refused and nothing changes", async () => {
+  it("from anywhere else, every save, delete and add is refused and nothing changes", async () => {
     await invited("cook-a@example.com");
     const { b } = await signInWithGoogle("cookA");
     await fc.assert(fc.asyncProperty(cookbook, change, elsewhere, async (mine, c, origin) => {
       await env.DB.prepare(`delete from "recipe" where "userId" = (select "id" from "user" where "email" = 'cook-a@example.com')`).run();
       await putRecipes("cook-a@example.com", mine);
       const before = await (await b.fetch("/api/cookbook")).json();
-      const body = c.what === "save" ? { slug: c.slug, version: c.version, recipe: valid("Changed") } : { slug: c.slug, version: c.version ?? 1 };
-      const res = await b.fetch(`/api/cookbook/${c.what}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
+      const body = c.what === "save" ? { slug: c.slug, version: c.version, recipe: valid("Changed") } : c.what === "add" ? { slug: c.slug } : { slug: c.slug, version: c.version ?? 1 };
+      const res = await browser({ assets: publicRecipes(jacobs()) }, b.jar).fetch(`/api/cookbook/${c.what}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
       expect(res.status, `${c.what} from "${origin}"`).toBe(403);
       expect(await (await b.fetch("/api/cookbook")).json()).toEqual(before);
     }), { numRuns: 40, seed });

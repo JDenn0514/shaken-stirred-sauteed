@@ -9,7 +9,7 @@ import { Refusal } from "./github.ts";
 export const LIMITS = {
   // Recipes in one cookbook.
   recipes: 500,
-  // Saves a day, deletes included (and Add to my cookbook, when it comes).
+  // Saves a day, deletes and Add to my cookbook included.
   saves: 100,
   // Web pages got for the intake a day (POST /api/fetch).
   fetches: 30,

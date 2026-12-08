@@ -452,11 +452,12 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
   });
 
   // A member (Google, invited) never reaches the owner's saving at all, and
-  // saving to or deleting from their own cookbook never touches main either.
+  // saving to, deleting from or adding to their own cookbook never touches
+  // main either.
   it("a member never changes main, whatever they send", async () => {
     await invite("save-member@example.com");
     const { b: member } = await signInWithGoogle("saveMember");
-    const theirs = fc.record({ to: fc.constantFrom("/api/cookbook/save", "/api/cookbook/delete"), version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }) });
+    const theirs = fc.record({ to: fc.constantFrom("/api/cookbook/save", "/api/cookbook/delete", "/api/cookbook/add"), version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }) });
     await fc.assert(fc.asyncProperty(change, fc.option(theirs, { nil: undefined }), async (c, cookbook) => {
       // A new day each time, so each save gets as far as it can.
       await newDay();

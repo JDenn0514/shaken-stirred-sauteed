@@ -5,20 +5,42 @@ import { exports } from "cloudflare:workers";
 import { expect } from "vitest";
 import checks, { type Recipe } from "../../assets/recipe-checks.js";
 import vocabulary from "../../recipes/vocabulary.json";
+import worker from "../src/index.ts";
 
 export const SITE = "https://shaken-stirred-sauteed.com";
 
+// The site's files with these public recipes (slug -> recipe) in place of
+// the real ones in recipes/, for Add to my cookbook, which reads the public
+// recipes from the site's own files (env.ASSETS). Every other file is the real one.
+export function publicRecipes(recipes: Record<string, unknown>): Fetcher {
+  return {
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const slug = /^\/recipes\/([a-z0-9-]+)\.json$/.exec(new URL(request.url).pathname)?.[1];
+      if (slug && slug !== "index" && slug !== "vocabulary") {
+        return Object.hasOwn(recipes, slug) ? Response.json(recipes[slug]) : new Response("Not found", { status: 404 });
+      }
+      return env.ASSETS.fetch(request);
+    },
+    connect: () => {
+      throw new Error("not used");
+    },
+  } as unknown as Fetcher;
+}
+
 // A browser's cookies for the site: sent with each request, updated from each
-// response's Set-Cookie.
-export function browser() {
-  const jar = new Map<string, string>();
+// response's Set-Cookie. With `site`, the site's files are those
+// (publicRecipes above) rather than the real ones; with `jar`, it's signed in
+// as another browser is (sharing its cookies).
+export function browser(site?: { assets: Fetcher }, jar = new Map<string, string>()) {
   return {
     jar,
     async fetch(path: string, init: RequestInit = {}) {
       const headers = new Headers(init.headers);
       if (jar.size) headers.set("Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
       if (init.method && init.method !== "GET" && !headers.has("Origin")) headers.set("Origin", SITE);
-      const res = await exports.default.fetch(new Request(new URL(path, SITE), { ...init, headers, redirect: "manual" }));
+      const request = new Request(new URL(path, SITE), { ...init, headers, redirect: "manual" });
+      const res = site ? await worker.fetch(request, { ...env, ASSETS: site.assets }) : await exports.default.fetch(request);
       for (const line of res.headers.getSetCookie()) {
         const { name, value, attrs } = parseCookie(line);
         if (value === "" || attrs["max-age"] === "0") jar.delete(name);

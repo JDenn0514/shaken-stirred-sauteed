@@ -50,6 +50,9 @@ const PAGES = [
   ["cocktail recipe", "recipe.html?r=daiquiri", (page) => expect(page.getByRole("heading", { level: 1 })).toBeVisible()],
   // A member's own recipe (tests/e2e/member-recipe.spec.mjs): no Edit or menu button yet.
   ["recipe page, a member's recipe", "recipe.html?mine=daiquiri", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("My Daiquiri"), null, member()],
+  // Add to my cookbook on Jacob's recipe (tests/e2e/add-to-cookbook.spec.mjs): offered, and once already added.
+  ["recipe page, Add to my cookbook", "recipe.html?r=chicken-tinga", (page) => expect(page.getByRole("button", { name: "Add to my cookbook", exact: true })).toBeVisible(), null, member()],
+  ["recipe page, already in my cookbook", "recipe.html?r=chicken-tinga", (page) => expect(page.getByRole("link", { name: "In my cookbook", exact: true })).toBeVisible(), null, member("copied")],
   ["cook mode, before you start", "recipe.html?r=lemon-bars", async (page) => {
     await page.getByRole("button", { name: "Start baking" }).click();
     await expect(cook(page).getByRole("heading", { name: "Before you start" })).toBeVisible();

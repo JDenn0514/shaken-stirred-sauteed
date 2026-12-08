@@ -14,6 +14,7 @@
 //   GET  /api/cookbook/<slug>       one recipe in my cookbook, with its version
 //   POST /api/cookbook/save         { slug, recipe, version }: save it to my cookbook (version: none for a new one)
 //   POST /api/cookbook/delete       { slug, version }: take it out of my cookbook
+//   POST /api/cookbook/add          { slug }: copy one of Jacob's public recipes, and those it links to, into my cookbook
 // For the owner and members (a member's counted against their daily limit, src/limits.ts):
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // The owner's own, which answer a member 404: saving (slice 6, src/recipes.ts):
@@ -26,7 +27,7 @@ import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAut
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
-import { deleteFromCookbook, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
+import { addToCookbook, deleteFromCookbook, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
 
@@ -115,9 +116,9 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   const mine = /^\/api\/cookbook(?:\/([^/]+))?$/.exec(url.pathname);
   if (mine) {
     if (role !== "member") return Response.json({ error: "Not found" }, { status: 404 });
-    // POST names what to do (save, delete); GET names a recipe, so a recipe
-    // may even be called "save".
-    const verb = mine[1] === "save" || mine[1] === "delete" ? mine[1] : null;
+    // POST names what to do (save, delete, add); GET names a recipe, so a
+    // recipe may even be called "save".
+    const verb = mine[1] === "save" || mine[1] === "delete" || mine[1] === "add" ? mine[1] : null;
     if (request.method === "POST" && verb) return changeCookbook(request, env, url, session.user.id, verb);
     if (request.method !== "GET") return notAllowed(verb ? "GET, POST" : "GET");
     if (mine[1] === undefined) return Response.json(await listCookbook(env, session.user.id));
@@ -205,8 +206,8 @@ function readChange(path: string, body: unknown): Change {
 // A member's save or delete (src/cookbook.ts): only from the site's own pages,
 // for the signed-in member alone (the user id is the session's, never the
 // request's).
-async function changeCookbook(request: Request, env: Env, url: URL, userId: string, what: "save" | "delete") {
-  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Saving only works from this site." }, { status: 403 });
+async function changeCookbook(request: Request, env: Env, url: URL, userId: string, what: "save" | "delete" | "add") {
+  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: `${what === "add" ? "Adding to your cookbook" : "Saving"} only works from this site.` }, { status: 403 });
   // Its size is checked before it's read as JSON, so a huge body is never parsed.
   const text = await bodyUpTo(request, LIMITS.recipeBytes);
   if (text === null) {
@@ -221,6 +222,7 @@ async function changeCookbook(request: Request, env: Env, url: URL, userId: stri
     // cookbook and runs the checker.
     await use(env, userId, "saves");
     if ("save" in change) return Response.json(await saveToCookbook(env, userId, change.save));
+    if ("add" in change) return Response.json(await addToCookbook(env, userId, change.add));
     return Response.json(await deleteFromCookbook(env, userId, change.delete));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
@@ -248,14 +250,18 @@ const parseJSON = (text: string): unknown => {
 type CookbookChange =
   | { error: string }
   | { save: Parameters<typeof saveToCookbook>[2] }
-  | { delete: Parameters<typeof deleteFromCookbook>[2] };
+  | { delete: Parameters<typeof deleteFromCookbook>[2] }
+  | { add: string };
 
 const isVersion = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
 
-function readCookbookChange(what: "save" | "delete", body: unknown): CookbookChange {
+function readCookbookChange(what: "save" | "delete" | "add", body: unknown): CookbookChange {
   if (!isObject(body)) return { error: "Send the recipe as JSON." };
   const { slug, version, recipe } = body;
   if (!isSlug(slug)) return { error: "The recipe's name must be lowercase letters, numbers and dashes." };
+  // Only the public recipe's name: what it holds is read from the site's own
+  // files, never taken from the request.
+  if (what === "add") return { add: slug };
   if (version !== undefined && !isVersion(version)) return { error: "That isn't a version of a recipe." };
   if (what === "delete") return version === undefined ? { error: "Say which version of the recipe to delete." } : { delete: { slug, version } };
   if (!isObject(recipe)) return { error: "Send the recipe to save." };
