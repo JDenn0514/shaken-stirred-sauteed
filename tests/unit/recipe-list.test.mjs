@@ -191,3 +191,27 @@ describe("chips", () => {
     ]));
   test("none when nothing is picked", () => assert.deepEqual(L.chips(DIMS, state("cat=cooking")), []));
 });
+
+// Add to my cookbook on Jacob's recipe page (assets/recipe.js): whether the
+// member's cookbook (GET /api/cookbook) already has a copy of it.
+describe("copyOf", () => {
+  const cookbook = [
+    { slug: "ragu", title: "My Own Ragù" },
+    { slug: "ragu-2", title: "Ragù", copiedFrom: "ragu" },
+    { slug: "stock", title: "Stock", copiedFrom: "stock" },
+  ];
+
+  test("the slug of the member's copy of Jacob's recipe, whatever it's called", () => {
+    assert.equal(L.copyOf(cookbook, "ragu"), "ragu-2");
+    assert.equal(L.copyOf(cookbook, "stock"), "stock");
+  });
+
+  test("null when they have none, even with a recipe of their own by that name", () => {
+    assert.equal(L.copyOf([{ slug: "pesto", title: "My Pesto" }], "pesto"), null);
+    assert.equal(L.copyOf([], "ragu"), null);
+  });
+
+  test("null for an answer that isn't a cookbook", () => {
+    for (const odd of [null, {}, "ragu", [null, { copiedFrom: "ragu" }, { slug: 7, copiedFrom: "ragu" }]]) assert.equal(L.copyOf(odd, "ragu"), null);
+  });
+});

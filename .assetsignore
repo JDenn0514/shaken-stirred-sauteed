@@ -11,6 +11,7 @@
 skills-lock.json
 .nojekyll
 .oxlintrc.json
+lint
 .wrangler
 .dev.vars*
 node_modules

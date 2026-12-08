@@ -35,3 +35,7 @@ _Avoid_: fork, saved recipe, bookmark
 **Invite list**:
 The email addresses allowed to become members by signing in with Google.
 _Avoid_: allowlist, waitlist
+
+**Limit**:
+How much one member may use: recipes kept, and saves and web pages got each UTC day. The owner has none.
+_Avoid_: quota, rate limit, allowance (Cloudflare's daily allowance is the free plan's, shared by everyone)

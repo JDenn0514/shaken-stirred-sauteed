@@ -22,6 +22,8 @@ const PEOPLE: Record<string, Person> = {
   cookA: { sub: "g-cook-a", email: "cook-a@example.com", verified: true, name: "Cook A" },
   cookB: { sub: "g-cook-b", email: "cook-b@example.com", verified: true, name: "Cook B" },
   cookRemoved: { sub: "g-cook-removed", email: "cook-removed@example.com", verified: true, name: "Cook Removed" },
+  // For add.test.ts.
+  adder: { sub: "g-adder", email: "adder@example.com", verified: true, name: "Adder" },
   // For contract.test.ts.
   contract: { sub: "g-contract", email: "contract@example.com", verified: true, name: "Contract Member" },
 };
@@ -34,7 +36,9 @@ export async function fakeGoogle(request: Request) {
     return new Response(`The fake Google doesn't know ${request.method} ${url.href}`, { status: 599 });
   }
   const form = new URLSearchParams(await request.text());
-  const who = PEOPLE[form.get("code") ?? ""];
+  const code = form.get("code") ?? "";
+  // For limits.test.ts: a new member for each test, "limits1", "limits2", …
+  const who = PEOPLE[code] ?? (/^limits\d+$/.test(code) ? { sub: `g-${code}`, email: `${code}@example.com`, verified: true, name: code } : undefined);
   if (!who) return Response.json({ error: "invalid_grant" }, { status: 400 });
   const now = Math.floor(Date.now() / 1000);
   const claims = {

@@ -90,3 +90,43 @@ export async function openRecipe(slug) {
   const recipe = res.ok ? await res.json().then((body) => body.recipe, () => null) : null;
   return recipe ? { recipe } : { error: "Couldn't open your recipe. Try again in a minute." };
 }
+
+// The signed-in member's cookbook (its recipes' index entries, a copy's with
+// the public recipe it came from), for Add to my cookbook on Jacob's recipe
+// page (copyOf in assets/recipe-list.mjs finds a copy in it). null for anyone
+// else, who has no cookbook (a visitor, the owner), and when it can't be
+// reached, so nothing is offered.
+export async function myCookbook() {
+  if (!signedIn()) return null;
+  let res;
+  try {
+    res = await fetch("/api/cookbook", { cache: "no-store" });
+  } catch {
+    return null;
+  }
+  if (res.status === 401) ended();
+  // 404: the owner, who has no cookbook.
+  if (!res.ok) return null;
+  const list = await res.json().catch(() => null);
+  return Array.isArray(list) ? list : null;
+}
+
+// Copies Jacob's recipe `slug`, and those it links to, into the member's
+// cookbook. Only its name is sent: the Worker reads the recipe from the site's
+// own files. { copy, added } (added false when it was already there), or
+// { error } saying why not.
+export async function addToCookbook(slug) {
+  let res;
+  try {
+    res = await fetch("/api/cookbook/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug }) });
+  } catch {
+    return { error: "Couldn't reach your cookbook. Check your connection and try again." };
+  }
+  if (res.status === 401) {
+    ended();
+    return { error: "Sign in to add recipes to your cookbook." };
+  }
+  const body = await res.json().catch(() => null);
+  if (res.ok && typeof body?.slug === "string") return { copy: body.slug, added: body.added !== false };
+  return { error: typeof body?.error === "string" ? body.error : "Couldn't add this recipe. Try again in a minute." };
+}

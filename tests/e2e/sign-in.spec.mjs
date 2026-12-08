@@ -174,5 +174,8 @@ test("other pages don't ask the server who's signed in", async ({ page, baseURL 
   page.on("request", (r) => r.url().includes("/api/") && asked.push(r.url()));
   await page.goto("recipe.html?r=pork-carnitas");
   await expect(footer(page).getByRole("button", { name: "Sign out" })).toBeVisible();
-  expect(asked).toEqual([]);
+  await page.waitForLoadState("networkidle");
+  // Jacob's recipe asks for the cookbook, once, to offer a member Add to my
+  // cookbook (add-to-cookbook.spec.mjs), and nothing else.
+  expect(asked.map((u) => new URL(u).pathname)).toEqual(["/api/cookbook"]);
 });

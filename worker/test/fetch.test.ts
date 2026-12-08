@@ -15,6 +15,8 @@ async function signedIn() {
   const send = async (path: string, init: RequestInit = {}, settings?: Partial<Env>) => {
     const headers = new Headers(init.headers);
     if (jar.size) headers.set("Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
+    // As the site's own pages send it (the intake).
+    if (init.method === "POST" && !headers.has("Origin")) headers.set("Origin", SITE);
     const request = new Request(new URL(path, SITE), { ...init, headers, redirect: "manual" });
     const res = settings ? await worker.fetch(request, { ...env, ...settings }) : await exports.default.fetch(request);
     for (const line of res.headers.getSetCookie()) {
@@ -40,6 +42,13 @@ const getPage = (send: Send, url: unknown, settings?: Partial<Env>) => send("/ap
 const reached = async () => (await fetch("https://fake-sites.test/reached")).json<string[]>();
 
 describe("POST /api/fetch", () => {
+  it("only takes requests from the site's own pages, without fetching anything", async () => {
+    const send = await signedIn();
+    const res = await send("/api/fetch", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: JSON.stringify({ url: "https://recipes.example/lemon-bars?elsewhere" }) });
+    expect(res.status).toBe(403);
+    expect(await reached()).not.toContain("https://recipes.example/lemon-bars?elsewhere");
+  });
+
   it("refuses you when you aren't signed in, without fetching anything", async () => {
     const res = await exports.default.fetch(new Request(`${SITE}/api/fetch`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://recipes.example/lemon-bars?signed-out" }),

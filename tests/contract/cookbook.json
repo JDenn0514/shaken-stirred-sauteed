@@ -1,5 +1,5 @@
 {
-  "_about": "Example answers from the Worker cookbook routes (docs/specs/multi-user-design.md, \"Testing Decisions\"). worker/test/contract.test.ts makes each request for real and checks the answer is this one; the browser tests fake the cookbook with these same answers (tests/e2e/fixtures.mjs). Change an answer here when the Worker changes it. \"recipes\" is the cookbook each example starts with; \"send\" is the request's JSON body, for a POST; \"body\" was made by the real indexEntry (assets/recipe-checks.js), not by hand.",
+  "_about": "Example answers from the Worker cookbook routes (docs/specs/multi-user-design.md, \"Testing Decisions\"). worker/test/contract.test.ts makes each request for real and checks the answer is this one; the browser tests fake the cookbook with these same answers (tests/e2e/fixtures.mjs). Change an answer here when the Worker changes it. \"recipes\" is the cookbook each example starts with; \"send\" is the request's JSON body, for a POST; \"body\" was made by the real indexEntry (assets/recipe-checks.js), not by hand. \"public\" is Jacob's public recipes as the site's files hold them, for Add to my cookbook; \"copies\" marks recipes in the cookbook as copies (slug -> the public recipe's slug). \"used\" is how many of each daily limit's kind (src/limits.ts) the member has used today, and \"at\" the time the request is made.",
   "list": {
     "request": "GET /api/cookbook",
     "recipes": {
@@ -738,6 +738,338 @@
           "item": "Daiquiris"
         }
       ]
+    }
+  },
+  "limit": {
+    "request": "POST /api/cookbook/save",
+    "at": "2026-12-07T20:00:00.000Z",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "used": {
+      "save": 100
+    },
+    "send": {
+      "slug": "daiquiri",
+      "recipe": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 1
+    },
+    "status": 429,
+    "body": {
+      "error": "You've saved or deleted 100 times today, the most for one day. Try again tomorrow. Anything you haven't saved is kept in this browser.",
+      "limit": "saves",
+      "resetsAt": "2026-12-08T00:00:00.000Z"
+    }
+  },
+  "copied": {
+    "request": "GET /api/cookbook",
+    "recipes": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        },
+        "source": {
+          "name": "Jacob Dennen's recipe, Shaken, Stirred & Sautéed",
+          "url": "https://shaken-stirred-sauteed.com/recipe.html?r=chicken-tinga"
+        }
+      }
+    },
+    "copies": {
+      "chicken-tinga": "chicken-tinga"
+    },
+    "status": 200,
+    "body": [
+      {
+        "slug": "chicken-tinga",
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "kind": "dish",
+        "description": "",
+        "yield": "",
+        "image": "",
+        "icon": "chicken",
+        "added": "",
+        "facets": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ],
+          "time": [
+            "under-60"
+          ],
+          "kind": [
+            "dish"
+          ]
+        },
+        "totalMinutes": 45,
+        "search": "chicken tinga cooking mexican main protein chicken chile 2 lb chicken breast 2 chipotles in adobo",
+        "links": [],
+        "copiedFrom": "chicken-tinga"
+      }
+    ]
+  },
+  "add": {
+    "request": "POST /api/cookbook/add",
+    "public": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        }
+      }
+    },
+    "send": {
+      "slug": "chicken-tinga"
+    },
+    "status": 200,
+    "body": {
+      "slug": "chicken-tinga",
+      "title": "Chicken Tinga",
+      "added": true
+    }
+  },
+  "added-already": {
+    "request": "POST /api/cookbook/add",
+    "public": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        }
+      }
+    },
+    "recipes": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        },
+        "source": {
+          "name": "Jacob Dennen's recipe, Shaken, Stirred & Sautéed",
+          "url": "https://shaken-stirred-sauteed.com/recipe.html?r=chicken-tinga"
+        }
+      }
+    },
+    "copies": {
+      "chicken-tinga": "chicken-tinga"
+    },
+    "send": {
+      "slug": "chicken-tinga"
+    },
+    "status": 200,
+    "body": {
+      "slug": "chicken-tinga",
+      "title": "Chicken Tinga",
+      "added": false
     }
   }
 }

@@ -69,6 +69,19 @@ test("a recipe changed on another device isn't overwritten, and the change is ke
   expect(draft.base).toBe(1);
 });
 
+test("a save refused for the day's limit says so, and the change is kept for tomorrow", async ({ page, baseURL }) => {
+  await fakeCookbook(page, "save", "limit");
+  await openMine(page, baseURL);
+  await retitle(page, "My Daiquiri", "Daiquiri, My Way");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText("You've saved or deleted 100 times today");
+  await expect(page.getByRole("alert")).toContainText("Try again tomorrow.");
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("sss:draft:mine:daiquiri")));
+  expect(draft.recipe.title).toBe("Daiquiri, My Way");
+  // Still editing it, with nothing else broken.
+  await expect(preview(page).getByRole("heading", { level: 1 })).toHaveText("Daiquiri, My Way");
+});
+
 test("the linked-recipe picker offers only the member's cookbook", async ({ page, baseURL }) => {
   await openMine(page, baseURL);
   await page.getByText("Details", { exact: true }).click();

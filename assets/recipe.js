@@ -44,6 +44,46 @@
       root.querySelector(".recipe-toprow")?.insertAdjacentHTML("beforeend", `<a class="recipe-edit" data-signed-in href="${esc(edit)}">Edit</a>`);
     }
     wire(r);
+    if (!mine && window.SSS.signedIn) offerCopy();
+  }
+
+  // Add to my cookbook (assets/recipe-source.mjs), on Jacob's recipe for a
+  // signed-in member: a button beside Start, or, once they've added it, a link
+  // to their copy. Signing out takes it away.
+  async function offerCopy() {
+    const box = document.createElement("span");
+    box.className = "cookbook-copy";
+    const note = Object.assign(document.createElement("p"), { className: "cookbook-note" });
+    note.setAttribute("role", "status");
+    // Signed out, even while the cookbook is still being asked about.
+    let gone = false;
+    window.SSS.onSignOut(() => { gone = true; box.remove(); note.remove(); });
+    const [{ myCookbook, addToCookbook }, { copyOf }] = await Promise.all([import("./recipe-source.mjs"), import("./recipe-list.mjs")]);
+    const cookbook = await myCookbook();
+    const row = root.querySelector(".start-row");
+    if (!cookbook || !row || gone) return;
+    const copy = copyOf(cookbook, slug);
+    row.append(box);
+    row.after(note);
+    const linkTo = (to) => {
+      box.innerHTML = `<a class="btn cookbook-in" href="${esc(`recipe.html?mine=${encodeURIComponent(to)}`)}"><span aria-hidden="true">✓ </span>In my cookbook</a>`;
+    };
+    if (copy) return linkTo(copy);
+    box.innerHTML = `<button class="btn" type="button"><span aria-hidden="true">+ </span>Add to my cookbook</button>`;
+    const button = box.querySelector("button");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      note.textContent = "";
+      const added = await addToCookbook(slug);
+      if (added.error) {
+        button.disabled = false;
+        note.textContent = added.error;
+        return;
+      }
+      linkTo(added.copy);
+      note.textContent = added.added ? "Added to your cookbook." : "Already in your cookbook.";
+      box.querySelector("a").focus();
+    });
   }
 
   function wire(r) {

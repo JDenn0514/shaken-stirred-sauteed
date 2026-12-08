@@ -1829,3 +1829,10 @@ body:has(main.edit.edit-railed) .brand { max-width: 1432px; }
 .welcome .whose { margin: 0 0 14px; }
 .welcome .empty { padding: 8px 0 20px; text-align: left; }
 .whose-note { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }
+/* Add to my cookbook, beside Start on one of Jacob's recipes for a member
+   (assets/recipe.js), and what it says once tapped. */
+.cookbook-copy .btn { min-height: 46px; padding: 0 18px; }
+.cookbook-in { display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
+.cookbook-note { margin: 0 0 10px; color: var(--muted); }
+.cookbook-note:empty { margin: 0; }
+@media print { .cookbook-copy, .cookbook-note { display: none; } }
