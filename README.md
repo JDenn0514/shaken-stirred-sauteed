@@ -62,7 +62,7 @@ GitHub Actions re-runs the index check on every pull request and push to main, a
 | `notes` | | List of tips, or `{ "group": "Substitutions", "items": [...] }` sections |
 | `image` | | Path like `images/brown-butter-cookies.jpg` |
 | `icon` | | The drawing on the card and recipe page. Usually leave it out: it's picked from the cocktail's `glass`, the baking `type` or the cooking `course`. Set it when that guess is wrong, e.g. `"icon": "donut"`. Allowed values are listed in `assets/recipe-icons.js` |
-| `source` | | `{ "name": "Grandma", "url": "" }` |
+| `source` | | `{ "name": "Grandma", "url": "" }`. Leave it out for your own recipe: a member's copy of one is credited "Jacob Dennen's recipe, Shaken, Stirred & Sautéed", with a link to it |
 | `serve`, `sits` | | For the lineup: `"hot"`, `"soon"` or `"keeps"`, and how long a hot or soon dish can wait once done, e.g. `"sits": "10 min"`. See "Planning a lineup" below |
 
 Category-specific display fields:
