@@ -1,0 +1,110 @@
+// The Account page (account.html; docs/specs/multi-user-design.md, "Leaving"):
+// a member's Download my cookbook and Delete my account. The Worker is faked
+// with its example answers (tests/contract/cookbook.json); the Worker itself
+// is tested in worker/test/account.test.ts.
+import { readFile } from "node:fs/promises";
+import { COOKBOOK, expect, signIn, signInAsMember, test } from "./fixtures.mjs";
+
+const footer = (page) => page.getByRole("contentinfo");
+
+test("the footer links to the Account page when signed in, and not when signed out", async ({ page, baseURL }) => {
+  await page.goto("recipes.html");
+  await expect(footer(page).getByRole("link", { name: "Account" })).toHaveCount(0);
+  await signInAsMember(page, baseURL);
+  await page.reload();
+  await expect(footer(page).getByRole("link", { name: "Account" })).toHaveAttribute("href", "account.html");
+});
+
+test("signed out, the page says to sign in", async ({ page }) => {
+  await page.goto("account.html");
+  await expect(page.getByText("Sign in to see your account.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download my cookbook" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete my account" })).toHaveCount(0);
+});
+
+test("the owner has no cookbook to download or account to delete here", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  await page.goto("account.html");
+  await expect(page.getByText("Your recipes are the site's public ones")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download my cookbook" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete my account" })).toHaveCount(0);
+});
+
+test("Download my cookbook saves one file of every recipe, slug to recipe", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await page.goto("account.html");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download my cookbook" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("my-cookbook.json");
+  expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual(COOKBOOK.download.body);
+});
+
+test("Download my cookbook says so when it can't", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await page.route("**/api/account/download", (route) => route.abort("internetdisconnected"));
+  await page.goto("account.html");
+  await page.getByRole("button", { name: "Download my cookbook" }).click();
+  await expect(page.getByText("Couldn't download your cookbook. Check your connection and try again.")).toBeVisible();
+});
+
+// What Delete my account sends, answered as the example `name` says.
+function deleteAnswers(page, name) {
+  const sent = [];
+  page.route("**/api/account/delete", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: COOKBOOK[name].status, json: COOKBOOK[name].body });
+  });
+  return sent;
+}
+
+test("Delete my account with the wrong phrase shows the Worker's message, and stays signed in", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  const sent = deleteAnswers(page, "not-deleted");
+  await page.goto("account.html");
+  await page.getByLabel("Type “delete my account” to confirm").fill("delete");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByText(COOKBOOK["not-deleted"].body.error)).toBeVisible();
+  expect(sent).toEqual([{ confirm: "delete" }]);
+  await expect(footer(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+});
+
+test("Delete my account with the phrase deletes it, signs out and forgets the device, as Sign out does", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  const sent = deleteAnswers(page, "deleted");
+  await page.goto("account.html");
+  // What Sign out forgets: the menu, a draft, and what's kept about a member's recipe. Jacob's progress stays.
+  await page.evaluate(() => {
+    localStorage.setItem("sss:lineup", JSON.stringify({ dishes: [{ slug: "mine:paloma" }, { slug: "daiquiri" }] }));
+    localStorage.setItem("sss:draft:paloma", JSON.stringify({ recipe: { title: "Paloma" } }));
+    localStorage.setItem("sss:progress:mine:paloma", "[1]");
+    localStorage.setItem("sss:progress:daiquiri", "[1]");
+  });
+  // An editor open in another tab hears it too, and starts again signed out.
+  const other = await page.context().newPage();
+  await other.goto("account.html");
+  const heard = other.evaluate(() => new Promise((resolve) => window.SSS.onSignOut(() => resolve(true))));
+
+  await page.getByLabel("Type “delete my account” to confirm").fill("Delete my account");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
+  expect(sent).toEqual([{ confirm: "Delete my account" }]);
+  await expect(footer(page).getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  await expect(footer(page).getByRole("link", { name: "Account" })).toHaveCount(0);
+  expect(await heard).toBe(true);
+  expect((await page.context().cookies()).find((c) => c.name === "signed-in")).toBeUndefined();
+  expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual(["sss:progress:daiquiri"]);
+});
+
+test("Delete my account says so when it can't, and keeps everything", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await page.route("**/api/account/delete", (route) => route.abort("internetdisconnected"));
+  await page.goto("account.html");
+  await page.evaluate(() => localStorage.setItem("sss:lineup", JSON.stringify({ dishes: [{ slug: "daiquiri" }] })));
+  await page.getByLabel("Type “delete my account” to confirm").fill("delete my account");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByText("Couldn't delete your account. Check your connection and try again.")).toBeVisible();
+  await expect(footer(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("sss:lineup"))).not.toBeNull();
+});

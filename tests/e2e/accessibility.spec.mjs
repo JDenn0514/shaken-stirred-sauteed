@@ -4,7 +4,7 @@
 // floor, not a guarantee.
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, onMenu, signIn, signInAsMember, EDITOR_INDEX } from "./fixtures.mjs";
+import { test, expect, onMenu, signIn, signInAsMember, COOKBOOK, EDITOR_INDEX } from "./fixtures.mjs";
 import { ROLLS, CHICKEN, NOODLES, readRecipe } from "./intake-samples.mjs";
 
 // Save is off until something changes, so the saving states change a step first.
@@ -84,6 +84,23 @@ const PAGES = [
     await expect(cook(page)).toBeVisible();
   }],
   ["privacy page", "privacy.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy")],
+  // The Account page (tests/e2e/account.spec.mjs): a member's buttons, a wrong
+  // phrase's message, the account deleted, the owner's note, and signed out.
+  ["account page, a member", "account.html", (page) => expect(page.getByRole("button", { name: "Delete my account" })).toBeVisible(), null, member()],
+  ["account page, a member who typed the wrong phrase", "account.html", async (page) => {
+    await page.route("**/api/account/delete", (route) => route.fulfill({ status: COOKBOOK["not-deleted"].status, json: COOKBOOK["not-deleted"].body }));
+    await page.getByLabel("Type “delete my account” to confirm").fill("delete");
+    await page.getByRole("button", { name: "Delete my account" }).click();
+    await expect(page.getByText(COOKBOOK["not-deleted"].body.error)).toBeVisible();
+  }, null, member()],
+  ["account page, the account deleted", "account.html", async (page) => {
+    await page.route("**/api/account/delete", (route) => route.fulfill({ status: COOKBOOK.deleted.status, json: COOKBOOK.deleted.body }));
+    await page.getByLabel("Type “delete my account” to confirm").fill("delete my account");
+    await page.getByRole("button", { name: "Delete my account" }).click();
+    await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
+  }, null, member()],
+  ["account page, the owner", "account.html", (page) => expect(page.getByText("Your recipes are the site's public ones")).toBeVisible(), null, (page) => signIn(page, test.info().project.use.baseURL)],
+  ["account page, signed out", "account.html", (page) => expect(page.getByText("Sign in to see your account.")).toBeVisible()],
   ["menu page, empty", "menu.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Let's make something")],
   ["menu page, searching", "menu.html?q=lemon", (page) => expect(page.getByRole("button", { name: "+ Add" })).toBeVisible()],
   // A member whose cookbook can't be reached (tests/e2e/member-menu.spec.mjs).

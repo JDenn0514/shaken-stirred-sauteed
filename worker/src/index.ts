@@ -15,6 +15,8 @@
 //   POST /api/cookbook/save         { slug, recipe, version }: save it to my cookbook (version: none for a new one)
 //   POST /api/cookbook/delete       { slug, version }: take it out of my cookbook
 //   POST /api/cookbook/add          { slug }: copy one of Jacob's public recipes, and those it links to, into my cookbook
+//   GET  /api/account/download      Download my cookbook: every recipe of mine, slug to recipe, as one JSON file
+//   POST /api/account/delete        { confirm: "delete my account" }: Delete my account, everything of mine, and sign out
 // For the owner and members (a member's counted against their daily limit, src/limits.ts):
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // The owner's own, which answer a member 404: saving (slice 6, src/recipes.ts):
@@ -27,7 +29,7 @@ import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAut
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
-import { type CookbookAction, addToCookbook, deleteFromCookbook, isCookbookAction, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
+import { type CookbookAction, addToCookbook, deleteFromCookbook, downloadCookbook, isCookbookAction, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
 
@@ -126,6 +128,23 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     const slug = decoded(mine[1]);
     const found = isSlug(slug) ? await openRecipe(env, session.user.id, slug) : null;
     return found ? Response.json(found) : Response.json({ error: "There's no recipe with that name in your cookbook." }, { status: 404 });
+  }
+
+  // A member's Account page (docs/specs/multi-user-design.md, "Leaving").
+  // The owner has no cookbook to download or account to delete here: 404.
+  if (url.pathname.startsWith("/api/account/")) {
+    if (role !== "member") return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/account/download") {
+      if (request.method !== "GET") return notAllowed("GET");
+      const res = Response.json(await downloadCookbook(env, session.user.id));
+      res.headers.set("Content-Disposition", `attachment; filename="my-cookbook.json"`);
+      return res;
+    }
+    if (url.pathname === "/api/account/delete") {
+      if (request.method !== "POST") return notAllowed("POST");
+      return deleteAccount(request, env, url, session.user.id);
+    }
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
 
   // A recipe website's page, for the intake. A member's count towards their
@@ -228,6 +247,32 @@ async function changeCookbook(request: Request, env: Env, url: URL, userId: stri
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     return refused(error);
+  }
+}
+
+// Delete my account: only from the site's own pages, and only with the phrase
+// typed (any capitals or spaces around it, as a phone's keyboard may add).
+// Everything of theirs goes in one batch (removeUser), every device's session
+// with it, and this browser's sign-in cookies are cleared.
+const DELETE_PHRASE = "delete my account";
+async function deleteAccount(request: Request, env: Env, url: URL, userId: string) {
+  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Deleting your account only works from this site." }, { status: 403 });
+  const body = parseJSON((await bodyUpTo(request, 1000)) ?? "");
+  const typed = isObject(body) && typeof body.confirm === "string" ? body.confirm.trim().toLowerCase() : null;
+  if (typed !== DELETE_PHRASE) return Response.json({ error: `Type “${DELETE_PHRASE}” to delete your account.` }, { status: 400 });
+  await removeUser(env, userId);
+  const res = Response.json({ deleted: true });
+  const sent = (request.headers.get("Cookie") ?? "").split(";").map((c) => c.split("=")[0].trim());
+  clearAuthCookies(res.headers, sent);
+  res.headers.append("Set-Cookie", hint(0));
+  return res;
+}
+
+// Clears Better Auth's cookies among `names` (its session and what it keeps
+// with it), and nothing else: a name that isn't one of its is never echoed back.
+function clearAuthCookies(headers: Headers, names: string[]) {
+  for (const name of new Set(names.filter((n) => /^(__Secure-)?better-auth\.[\w.]+$/.test(n)))) {
+    headers.append("Set-Cookie", `${name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`);
   }
 }
 
@@ -354,7 +399,7 @@ async function onlyListed(auth: Auth, env: Env, res: Response) {
   if (!session || (await roleOf(env, session.user.id))) return res;
   await removeUser(env, session.user.id);
   const headers = new Headers({ Location: INVITE_ONLY_PAGE });
-  for (const [, name] of set) headers.append("Set-Cookie", `${name}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`);
+  clearAuthCookies(headers, set.map(([, name]) => name));
   return new Response(null, { status: 302, headers });
 }
 

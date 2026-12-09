@@ -129,7 +129,7 @@ describe("taken off the invite list", () => {
 
 // The ownership law (security rule 2): two members, each with a random
 // cookbook, sometimes sharing slugs. Neither ever sees the other's recipes, in
-// the list or opening one by name, and what one sees doesn't change when the
+// the list, opening one by name or downloading their cookbook, and what one sees doesn't change when the
 // other's recipes are taken away, so someone else's recipe looks the same as
 // one that doesn't exist. Each
 // cookbook route joins this law as it's built. ACCESS_SEED=<seed> npm run
@@ -158,7 +158,9 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
       const res = await b.fetch(`/api/cookbook/${slug}`);
       return [slug, res.status, await res.json()];
     }));
-    const everything = async (b: typeof a) => ({ list: await list(b), opened: await opened(b) });
+    // Download my cookbook (the Account page) too: every recipe, as one file.
+    const downloaded = async (b: typeof a) => (await b.fetch("/api/account/download")).json<Record<string, unknown>>();
+    const everything = async (b: typeof a) => ({ list: await list(b), opened: await opened(b), downloaded: await downloaded(b) });
     const clear = (email: string) => env.DB.prepare(`delete from "recipe" where "userId" = (select "id" from "user" where "email" = ?)`).bind(email).run();
 
     await fc.assert(fc.asyncProperty(cookbook, cookbook, async (mine, theirs) => {
@@ -171,6 +173,7 @@ describe(`the ownership law (seed ${seed})`, { timeout: 30_000 }, () => {
         // Each name opens their own recipe, or is 404: never the other's.
         expect(seen[i].opened.map(([slug, status, body]) => [slug, status, status === 200 ? (body as { recipe: unknown }).recipe : null]))
           .toEqual(SLUGS.map((slug) => (own[slug] ? [slug, 200, own[slug]] : [slug, 404, null])));
+        expect(seen[i].downloaded).toEqual(own);
       }
       // Without the other's recipes, each sees exactly what they saw with them.
       await clear("cook-b@example.com");

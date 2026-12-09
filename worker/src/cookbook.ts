@@ -36,6 +36,13 @@ export async function openRecipe(env: Env, userId: string, slug: string) {
   return row ? { slug, recipe: JSON.parse(row.recipe) as unknown, version: row.version } : null;
 }
 
+// Download my cookbook: every one of a member's recipes, slug to recipe, by
+// name, in the repo's recipe format (as recipes/<slug>.json holds Jacob's).
+export async function downloadCookbook(env: Env, userId: string): Promise<Record<string, unknown>> {
+  const { results } = await env.DB.prepare(`select "slug", "recipe" from "recipe" where "userId" = ? order by "slug"`).bind(userId).all<{ slug: string; recipe: string }>();
+  return Object.fromEntries(results.map((row) => [row.slug, JSON.parse(row.recipe)]));
+}
+
 // The tags and drawings a recipe may use: the site's own, the same as the
 // public recipes' (deployed with the Worker), so filters work across both.
 const vocab: Vocabulary = vocabulary;

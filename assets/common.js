@@ -165,6 +165,15 @@ window.SSS = (() => {
   // canEdit only for the owner), for a page with data-who on its footer; null
   // when nobody is, or it couldn't be found out.
   let me = Promise.resolve(null);
+  // After Sign out, or Delete my account (account.html): this device signed
+  // out and forgotten, and the footer back to signing in. Returns the footer's
+  // first sign-in link, to move focus to, if the page has a footer.
+  let showSignedOut = () => null;
+  const forgetDevice = () => {
+    document.cookie = "signed-in=; Path=/; Max-Age=0";
+    forgetEditing();
+    return showSignedOut();
+  };
   const ownerLinks = (on) => document.querySelectorAll("[data-signed-in]").forEach((a) => { a.hidden = !on; });
   ownerLinks(signedIn);
   const footer = document.querySelector(".site-footer");
@@ -183,7 +192,7 @@ window.SSS = (() => {
 
     // Signed out: both ways in. After a sign-in that has run out ("Sign in
     // again", on the owner's Add recipe page), only the owner's.
-    const showSignedOut = (again) => {
+    showSignedOut = (again) => {
       ownerLinks(false);
       const links = again
         ? [signInLink(again)]
@@ -205,11 +214,11 @@ window.SSS = (() => {
           status.textContent = "Couldn't sign out. Check your connection and try again.";
           return;
         }
-        document.cookie = "signed-in=; Path=/; Max-Age=0";
-        forgetEditing();
-        showSignedOut().focus();
+        forgetDevice().focus();
       });
-      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, privacy(), status);
+      // Download my cookbook and Delete my account (account.html).
+      const account = el("a", { href: "account.html" }, "Account");
+      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, account, privacy(), status);
     };
 
     if (!signedIn) showSignedOut();
@@ -271,5 +280,5 @@ window.SSS = (() => {
     return { steps, differs };
   }
 
-  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, onCookbookGone, cookbookId, isCookbookId, recipeHref, forgetCookbook };
+  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, forgetDevice, onCookbookGone, cookbookId, isCookbookId, recipeHref, forgetCookbook };
 })();
