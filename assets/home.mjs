@@ -2,7 +2,7 @@
 // chips, and turns clicks into changes. What to show, and the URL, come from
 // assets/recipe-list.mjs.
 import * as L from "./recipe-list.mjs";
-import { emptyCookbookHTML, lineupKnown, loadRecipes, noteHTML, switchHTML } from "./recipe-source.mjs";
+import { emptyCookbookHTML, lineupIndex, lineupKnown, loadRecipes, noteHTML, switchHTML } from "./recipe-source.mjs";
 
 {
   const { CATEGORIES, esc, getJSON } = window.SSS;
@@ -175,8 +175,10 @@ import { emptyCookbookHTML, lineupKnown, loadRecipes, noteHTML, switchHTML } fro
       els.whose.hidden = !els.whose.innerHTML;
       render();
       // Your menu, beside the recipes (or behind a button on a phone): a
-      // member's recipes on it by their ids, and any of Jacob's.
-      const peek = book === "mine" ? lineupKnown(recipes, await getJSON("recipes/index.json")) : recipes;
+      // member's recipes on it by their ids, and any of Jacob's, on Jacob's
+      // recipes too, where the cookbook is fetched just to name them.
+      const peek = book === "mine" ? lineupKnown(recipes, await getJSON("recipes/index.json"))
+        : member ? (await lineupIndex()).known : recipes;
       if (window.SSSMenuPeek && n === loads) window.SSSMenuPeek.render($("menu-peek-host"), peek);
     })
     .catch((err) => {

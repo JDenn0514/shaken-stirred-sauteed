@@ -60,7 +60,17 @@ test("my cookbook tapes the cards of my recipes on the menu, and the menu beside
   await expect(cardOf("Paloma")).toContainText("On your menu");
   await expect(cardOf("Nana’s Meatballs")).not.toContainText("On your menu");
   const peek = page.getByRole("region", { name: "Your menu" });
-  await expect(peek.getByRole("link", { name: "Paloma" })).toHaveAttribute("href", "recipe.html?mine=paloma");
+  await expect(peek.getByRole("link", { name: "Paloma", exact: true })).toHaveAttribute("href", "recipe.html?mine=paloma");
+});
+
+test("on Jacob's recipes, the menu beside them still names and opens my dishes", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await signInAsMember(page, baseURL);
+  await onMenu(page, ["mine:paloma", "lemon-bars"]);
+  await page.goto("recipes.html?book=jacob");
+  const peek = page.getByRole("region", { name: "Your menu" });
+  await expect(peek.getByRole("link", { name: "Paloma", exact: true })).toHaveAttribute("href", "recipe.html?mine=paloma");
+  await expect(peek.getByRole("link", { name: "Lemon Bars" })).toHaveAttribute("href", "recipe.html?r=lemon-bars");
 });
 
 // A member can still put one of Jacob's recipes on the menu from its page:
@@ -71,7 +81,7 @@ test("while searching, the menu beside the search names my dishes and Jacob's", 
   await onMenu(page, ["mine:paloma", "lemon-bars"]);
   await page.goto("menu.html?q=");
   const peek = page.getByRole("region", { name: "Your menu" });
-  await expect(peek.getByRole("link", { name: "Paloma" })).toHaveAttribute("href", "recipe.html?mine=paloma");
+  await expect(peek.getByRole("link", { name: "Paloma", exact: true })).toHaveAttribute("href", "recipe.html?mine=paloma");
   await expect(peek.getByRole("link", { name: "Lemon Bars" })).toHaveAttribute("href", "recipe.html?r=lemon-bars");
 });
 
