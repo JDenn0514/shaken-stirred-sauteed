@@ -170,6 +170,24 @@ test.describe("a session that has ended", () => {
     });
   }
 
+  // From tests/e2e/forget-laws.spec.mjs: a key the site doesn't have yet, and
+  // a field the menu may gain, are forgotten too, without listing them; a
+  // draft stays until Sign out, which asks about it first.
+  test("forgets what's kept about a member's recipe wherever it's kept, but not a draft", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("planted")) return;
+      localStorage.setItem("sss:answers:lemon-bars", JSON.stringify("mine:paloma"));
+      localStorage.setItem("sss:lineup", JSON.stringify({ dishes: [{ slug: "daiquiri" }, { slug: "mine:paloma" }], notes: { "mine:paloma": "x", daiquiri: "y" } }));
+      localStorage.setItem("sss:draft:mine:paloma", JSON.stringify({ recipe: { title: "Paloma" } }));
+      sessionStorage.setItem("planted", "1");
+    });
+    await page.goto("index.html");
+    await expect.poll(() => page.evaluate(() => ({ ...localStorage }))).toEqual({
+      "sss:lineup": JSON.stringify({ dishes: [{ slug: "daiquiri" }], notes: { daiquiri: "y" } }),
+      "sss:draft:mine:paloma": JSON.stringify({ recipe: { title: "Paloma" } }),
+    });
+  });
+
   // Another tab found out: this one takes the recipe off the screen, so a tick
   // can't keep anything of it on the device again.
   test("found out in another tab, an open member's recipe is taken off the screen", async ({ context, page, baseURL }) => {
