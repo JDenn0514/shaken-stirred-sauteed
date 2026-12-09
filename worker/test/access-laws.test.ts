@@ -20,13 +20,13 @@ const opts = { numRuns: RUNS, seed };
 // A piece of a path: one of the Worker's own words, or anything, including
 // broken %-codes, which trip up decoding.
 const segment = fc.oneof(
-  fc.constantFrom("me", "cookbook", "recipe", "save", "delete", "add", "fetch", "signin", "signout", "auth", "callback", "github", "google", "error", "salsa", "session", "sign-out", "sign-in", "get-session", "list-accounts"),
+  fc.constantFrom("me", "cookbook", "recipe", "save", "delete", "add", "fetch", "signin", "signout", "auth", "callback", "github", "google", "error", "salsa", "session", "account", "download", "sign-out", "sign-in", "get-session", "list-accounts"),
   fc.constantFrom("%", "%E0", "%zz", "%2F", "..", "%00"),
   fc.stringMatching(/^[a-z0-9%.~_-]{1,12}$/),
 );
 // The Worker's routes. A route its code names but this list doesn't fails the
 // first test below, so every new route gets these laws.
-const ROUTES = ["/api/recipe", "/api/me", "/api/cookbook", "/api/cookbook/pesto", "/api/cookbook/save", "/api/cookbook/delete", "/api/cookbook/add", "/api/save", "/api/delete", "/api/fetch", "/api/signin", "/api/signout", "/api/auth/callback/github", "/api/auth/callback/google", "/api/auth/error",
+const ROUTES = ["/api/recipe", "/api/me", "/api/cookbook", "/api/cookbook/pesto", "/api/cookbook/save", "/api/cookbook/delete", "/api/cookbook/add", "/api/account", "/api/account/download", "/api/account/delete", "/api/save", "/api/delete", "/api/fetch", "/api/signin", "/api/signout", "/api/auth/callback/github", "/api/auth/callback/google", "/api/auth/error",
   // Better Auth's own routes start here; only the three above are open.
   "/api/auth"];
 
@@ -107,9 +107,10 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
   // address, so 400) and their cookbook: its list and its recipes, which
   // only answer GET (this member's cookbook is empty, so every recipe is 404),
   // and its actions (COOKBOOK_ACTIONS: save, delete, add), which answer POST
-  // (sent nothing, so 400).
+  // (sent nothing, so 400), and their Account page's routes: Download my
+  // cookbook (GET) and Delete my account (POST, sent no phrase, so 400).
   // Never 401, which would sign them out of the pages, and never anything the owner would get.
-  it("a member gets 404 from every route but who's signed in, getting a web page and their cookbook", async () => {
+  it("a member gets 404 from every route but who's signed in, getting a web page, their cookbook and their account", async () => {
     await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('law-member@example.com', ?)`).bind(new Date().toISOString()).run();
     const { b: member } = await signInWithGoogle("lawMember");
     const owned = path.filter((p) => !PUBLIC.has(new URL(p, "https://x.test").pathname));
@@ -121,6 +122,8 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
         : at === "/api/fetch" ? (m === "POST" ? 400 : 405)
         : changes && m === "POST" ? 400
         : /^\/api\/cookbook\/[^/]+$/.test(at) ? (m === "GET" ? 404 : 405)
+        : at === "/api/account/download" ? (m === "GET" ? 200 : 405)
+        : at === "/api/account/delete" ? (m === "POST" ? 400 : 405)
         : m === "GET" && at === "/api/me" ? 200 : 404;
       expect(res.status, `${m} ${p}`).toBe(expected);
     }), opts);

@@ -1168,6 +1168,18 @@ body.cooking > .site-nav { display: none; }
 .prose p, .prose ul { margin: 0 0 12px; }
 .prose li + li { margin-top: 6px; }
 
+/* The Account page (account.html): Download my cookbook, and Delete my
+   account's typed phrase. Its button is outlined in the error colour, so it
+   doesn't read as the way forward. */
+.account-delete { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 12px; }
+.account-delete label { font-weight: 600; }
+.account-delete input { width: 100%; max-width: 20em; font: inherit; padding: 8px 10px; border: 1.5px solid var(--rule-strong); border-radius: var(--radius-ctl); background: var(--bg); color: var(--text); }
+.btn.account-danger { border: 2px solid var(--error); color: var(--error); }
+.btn.account-danger:hover { background: var(--error-wash); }
+.account-problem { color: var(--error); font-weight: 600; }
+.account-problem:empty { display: none; }
+#account-deleted h2:focus { outline: none; }
+
 /* The footer: a quiet "Sign in" / "Sign out" at the bottom of every page. */
 .site-footer {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px;

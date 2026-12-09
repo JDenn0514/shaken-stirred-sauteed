@@ -115,13 +115,20 @@ export async function roleOf(env: Env, userId: string): Promise<Role | null> {
 }
 
 // Deletes everything kept for a person: their cookbook's recipes, their counts
-// for the daily limits, their sessions, their accounts (with their tokens) and
-// the user itself, as one batch (security rule 8). The recipes and counts go
-// first: their tables refuse to lose their user while they're there
-// (worker/migrations/0003_recipes.sql, 0004_usage.sql).
+// for the daily limits, their invite, their sessions, their accounts (with
+// their tokens) and the user itself, as one batch (security rule 8): when
+// they delete their account, are taken off the invite list, or are turned
+// away at GitHub's way back. The recipes and counts go first: their tables
+// refuse to lose their user while they're there (worker/migrations/0003_recipes.sql,
+// 0004_usage.sql), and the invite before the user, whose email finds it.
+// A GitHub user's email never takes an invite with it: a stranger turned away
+// at GitHub's way back mustn't take away an invite that's someone else's.
+// Nothing else is kept (account.test.ts checks every table).
 export async function removeUser(env: Env, userId: string) {
   await env.DB.batch([
     env.DB.prepare(`delete from "recipe" where "userId" = ?`).bind(userId),
+    env.DB.prepare(`delete from "invite" where "email" = (select lower("email") from "user" where "id" = ?1)
+      and not exists (select 1 from "account" where "userId" = ?1 and "providerId" = 'github')`).bind(userId),
     env.DB.prepare(`delete from "usage" where "userId" = ?`).bind(userId),
     env.DB.prepare(`delete from "session" where "userId" = ?`).bind(userId),
     env.DB.prepare(`delete from "account" where "userId" = ?`).bind(userId),

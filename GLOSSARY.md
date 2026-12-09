@@ -32,6 +32,10 @@ _Avoid_: fork, saved recipe, bookmark
 
 ## Access
 
+**Account page**:
+Where a member downloads their cookbook or deletes their account (account.html). An account is who someone signs in as, never their recipes: that's the cookbook.
+_Avoid_: profile, settings
+
 **Invite list**:
 The email addresses allowed to become members by signing in with Google.
 _Avoid_: allowlist, waitlist

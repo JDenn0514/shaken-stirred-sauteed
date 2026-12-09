@@ -24,6 +24,10 @@ const PEOPLE: Record<string, Person> = {
   cookRemoved: { sub: "g-cook-removed", email: "cook-removed@example.com", verified: true, name: "Cook Removed" },
   // For add.test.ts.
   adder: { sub: "g-adder", email: "adder@example.com", verified: true, name: "Adder" },
+  // For account.test.ts.
+  keeper: { sub: "g-keeper", email: "keeper@example.com", verified: true, name: "Keeper" },
+  neighbour: { sub: "g-neighbour", email: "neighbour@example.com", verified: true, name: "Neighbour" },
+  leaving: { sub: "g-leaving", email: "leaving@example.com", verified: true, name: "Leaving" },
   // For contract.test.ts.
   contract: { sub: "g-contract", email: "contract@example.com", verified: true, name: "Contract Member" },
 };

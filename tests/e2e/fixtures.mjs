@@ -312,12 +312,14 @@ export const COOKBOOK = JSON.parse(readFileSync(new URL("../contract/cookbook.js
 // ("list", two recipes, or "empty"). Opening one recipe answers as the example
 // for its address ("open", their own "daiquiri", not Jacob's, and
 // "open-linked", their "daiquiri-flight" made from it), and as "missing" for
-// any other. Saving and deleting are left to each test.
+// any other. Download my cookbook answers as "download". Saving, deleting and
+// Delete my account are left to each test.
 export async function signInAsMember(page, baseURL, example = "list") {
   const { status, body } = COOKBOOK[example];
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
   await page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Member", role: "member" } }));
   await page.route("**/api/cookbook", (route) => route.fulfill({ status, json: body }));
+  await page.route("**/api/account/download", (route) => route.fulfill({ status: COOKBOOK.download.status, json: COOKBOOK.download.body }));
   // Saving and deleting (POST) are left to each test (member-saving.spec.mjs).
   await page.route("**/api/cookbook/*", (route) => {
     if (route.request().method() !== "GET") return route.fallback();

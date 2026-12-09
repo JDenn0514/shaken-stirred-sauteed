@@ -143,6 +143,8 @@ describe("GitHub sign-in", () => {
     await invite("stranger-invited@example.com");
     const { b, back } = await signIn("invitedStranger");
     await expectRefused(back, b.jar, "stranger-invited@example.com");
+    // The invite is whoever owns that address on Google, not this stranger's to take away.
+    expect(await env.DB.prepare(`select 1 from "invite" where "email" = ?`).bind("stranger-invited@example.com").first()).not.toBeNull();
   });
 
   it("the owner's first sign-in, on an empty database with an empty invite list, still works", async () => {
