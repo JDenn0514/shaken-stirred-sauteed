@@ -309,9 +309,10 @@ export async function signIn(page, baseURL) {
 export const COOKBOOK = JSON.parse(readFileSync(new URL("../contract/cookbook.json", import.meta.url), "utf8"));
 
 // Signed in as a member, whose cookbook answers as one of COOKBOOK's examples
-// ("list", two recipes, or "empty"). Opening one recipe answers as the "open"
-// example (their own "daiquiri", not Jacob's) for its address, and as
-// "missing" for any other. Saving and deleting are left to each test.
+// ("list", two recipes, or "empty"). Opening one recipe answers as the example
+// for its address ("open", their own "daiquiri", not Jacob's, and
+// "open-linked", their "daiquiri-flight" made from it), and as "missing" for
+// any other. Saving and deleting are left to each test.
 export async function signInAsMember(page, baseURL, example = "list") {
   const { status, body } = COOKBOOK[example];
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
@@ -321,7 +322,7 @@ export async function signInAsMember(page, baseURL, example = "list") {
   await page.route("**/api/cookbook/*", (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const { pathname } = new URL(route.request().url());
-    const answer = COOKBOOK.open.request === `GET ${pathname}` ? COOKBOOK.open : COOKBOOK.missing;
+    const answer = Object.values(COOKBOOK).find((e) => e?.request === `GET ${pathname}`) ?? COOKBOOK.missing;
     return route.fulfill({ status: answer.status, json: answer.body });
   });
 }

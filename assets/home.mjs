@@ -2,7 +2,7 @@
 // chips, and turns clicks into changes. What to show, and the URL, come from
 // assets/recipe-list.mjs.
 import * as L from "./recipe-list.mjs";
-import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-source.mjs";
+import { emptyCookbookHTML, lineupKnown, loadRecipes, noteHTML, switchHTML } from "./recipe-source.mjs";
 
 {
   const { CATEGORIES, esc, getJSON } = window.SSS;
@@ -96,11 +96,12 @@ import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-s
     els.filters.querySelector(`[data-dim="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   }
 
-  // Cards are drawn by assets/recipe-view.js. The menu holds Jacob's recipes
-  // for now, so only theirs are marked as on it.
-  const card = (r) => book === "mine"
-    ? window.SSSView.cardHTML(r, { mine: true })
-    : window.SSSView.cardHTML(r, { onMenu: !!(window.SSSMenu && window.SSSMenu.has(r.slug)) });
+  // Cards are drawn by assets/recipe-view.js. The menu keeps a member's recipe
+  // by its id, "mine:<slug>" (assets/recipe-source.mjs, "The lineup").
+  const card = (r) => {
+    const mine = book === "mine";
+    return window.SSSView.cardHTML(r, { mine, onMenu: !!(window.SSSMenu && window.SSSMenu.has(mine ? window.SSS.cookbookId(r.slug) : r.slug)) });
+  };
 
   function render() {
     renderTabs();
@@ -173,9 +174,9 @@ import { emptyCookbookHTML, loadRecipes, noteHTML, switchHTML } from "./recipe-s
       els.whose.innerHTML = (member ? switchHTML(book, "recipes.html") : "") + noteHTML(loaded.note);
       els.whose.hidden = !els.whose.innerHTML;
       render();
-      // Your menu, beside the recipes (or behind a button on a phone). It
-      // holds Jacob's recipes for now (#114 brings the cookbook's).
-      const peek = book === "mine" ? await getJSON("recipes/index.json") : recipes;
+      // Your menu, beside the recipes (or behind a button on a phone): a
+      // member's recipes on it by their ids, and any of Jacob's.
+      const peek = book === "mine" ? lineupKnown(recipes, await getJSON("recipes/index.json")) : recipes;
       if (window.SSSMenuPeek && n === loads) window.SSSMenuPeek.render($("menu-peek-host"), peek);
     })
     .catch((err) => {

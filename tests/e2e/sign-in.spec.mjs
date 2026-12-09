@@ -76,15 +76,17 @@ const EDITING = {
   "sss:new:baking": JSON.stringify({ recipe: {} }),
   "sss:intake": JSON.stringify({ state: { recipe: { title: "Milk Rolls" } } }),
 };
-const OWN = { "sss:lineup": "[]", "sss:progress": "{}", "sss:answers": "{}" };
+// A visitor's own, which signing out keeps; the menu ("sss:lineup") it forgets
+// (member-menu.spec.mjs).
+const OWN = { "sss:progress": "{}", "sss:answers": "{}" };
 const store = (page, items) => page.evaluate((i) => { for (const [k, v] of Object.entries(i)) localStorage.setItem(k, v); }, items);
 const stored = (page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
 
-test("with unsaved changes, Sign out asks first, naming them, then forgets them and keeps the rest", async ({ page, baseURL }) => {
+test("with unsaved changes, Sign out asks first, naming them, then forgets them and the menu, and keeps the rest", async ({ page, baseURL }) => {
   await signedIn(page, baseURL);
   await page.route("**/api/signout", (route) => route.fulfill({ json: { signedOut: true } }));
   await page.goto("recipes.html");
-  await store(page, { ...OWN, ...EDITING });
+  await store(page, { ...OWN, ...EDITING, "sss:lineup": JSON.stringify({ dishes: [{ slug: "lemon-bars" }] }) });
   const asked = [];
   page.once("dialog", (d) => { asked.push(d.message()); d.accept(); });
   await footer(page).getByRole("button", { name: "Sign out" }).click();
