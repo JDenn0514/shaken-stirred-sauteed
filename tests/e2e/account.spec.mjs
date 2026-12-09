@@ -22,6 +22,14 @@ test("signed out, the page says to sign in", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Delete my account" })).toHaveCount(0);
 });
 
+// The hint cookie outlived the session: /api/me answers 401.
+test("a session that has run out says to sign in, not to check the connection", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
+  await page.goto("account.html");
+  await expect(page.getByText("Sign in to see your account.")).toBeVisible();
+  await expect(page.getByText("Couldn't load your account.")).toBeHidden();
+});
+
 test("the owner has no cookbook to download or account to delete here", async ({ page, baseURL }) => {
   await signIn(page, baseURL);
   await page.goto("account.html");
@@ -47,6 +55,15 @@ test("Download my cookbook says so when it can't", async ({ page, baseURL }) => 
   await page.goto("account.html");
   await page.getByRole("button", { name: "Download my cookbook" }).click();
   await expect(page.getByText("Couldn't download your cookbook. Check your connection and try again.")).toBeVisible();
+});
+
+test("Download my cookbook says so when what comes back isn't the cookbook", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await page.route("**/api/account/download", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>Sign in to the Wi-Fi</p>" }));
+  await page.goto("account.html");
+  await page.getByRole("button", { name: "Download my cookbook" }).click();
+  await expect(page.getByText("Couldn't download your cookbook. Check your connection and try again.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download my cookbook" })).toBeEnabled();
 });
 
 // What Delete my account sends, answered as the example `name` says.
