@@ -13,7 +13,7 @@ type Example = { request: string; as?: "owner" | "member"; at?: string; recipes?
 const examples = Object.entries(contract).filter(([name]) => !name.startsWith("_")) as [string, Example][];
 
 describe("the cookbook's example answers", () => {
-  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "missing", "save", "saved-again", "changed", "problems", "delete", "linked", "limit", "copied", "add", "added-already"]));
+  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "open-linked", "missing", "save", "saved-again", "changed", "problems", "delete", "linked", "limit", "copied", "add", "added-already"]));
   afterEach(() => vi.useRealTimers());
 
   for (const [name, example] of examples) {

@@ -257,6 +257,146 @@
       "version": 1
     }
   },
+  "open-linked": {
+    "request": "GET /api/cookbook/daiquiri-flight",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "daiquiri-flight": {
+        "title": "Daiquiri Flight",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "3",
+            "item": "Daiquiris",
+            "recipe": "daiquiri"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "slug": "daiquiri-flight",
+      "recipe": {
+        "title": "Daiquiri Flight",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "3",
+            "item": "Daiquiris",
+            "recipe": "daiquiri"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 1
+    }
+  },
   "missing": {
     "request": "GET /api/cookbook/negroni",
     "recipes": {},

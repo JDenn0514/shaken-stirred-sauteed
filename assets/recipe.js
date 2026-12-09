@@ -34,8 +34,9 @@
     root.innerHTML = recipePageHTML(r, vocab, {
       prepFirst: prepFirst(),
       cookLabel: window.SSSCook ? window.SSSCook.startLabel(r) : "",
-      // A member's recipe joins the menu with the lineup on their cookbook (#114).
-      menu: !!window.SSSMenu && !mine,
+      // On the menu by its id (a member's as "mine:<slug>"), never mixed up
+      // with Jacob's recipe of the same name.
+      menu: !!window.SSSMenu,
     });
     // Signed in (the readable hint cookie), the recipe can be opened in the
     // editor: Jacob's by the owner, a member's own saving to their cookbook.
@@ -193,7 +194,7 @@
     if (!Menu || !box) return;
     let open = false;
     const draw = (focus) => {
-      const on = Menu.has(slug);
+      const on = Menu.has(id);
       box.innerHTML = on
         ? `<button class="btn menu-on" type="button" aria-haspopup="menu" aria-expanded="${open}">✓ On your menu <span aria-hidden="true">▾</span></button>
            ${open ? `<span class="menu-pop" role="menu">
@@ -206,8 +207,8 @@
     box.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      if (b.hasAttribute("data-remove")) { Menu.remove(slug); open = false; return draw("button"); }
-      if (!Menu.has(slug)) { Menu.add(slug); return draw("button"); }
+      if (b.hasAttribute("data-remove")) { Menu.remove(id); open = false; return draw("button"); }
+      if (!Menu.has(id)) { Menu.add(id); return draw("button"); }
       open = !open;
       draw(open ? "first" : "button");
     });

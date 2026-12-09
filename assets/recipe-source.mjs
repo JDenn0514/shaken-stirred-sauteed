@@ -130,3 +130,45 @@ export async function addToCookbook(slug) {
   if (res.ok && typeof body?.slug === "string") return { copy: body.slug, added: body.added !== false };
   return { error: typeof body?.error === "string" ? body.error : "Couldn't add this recipe. Try again in a minute." };
 }
+
+// ===== The lineup =====
+// The menu page plans from a signed-in member's cookbook, and from Jacob's
+// recipes for anyone else (a visitor, the owner, or a member whose cookbook
+// can't be reached). The lineup ("sss:lineup", assets/menu-store.js) keeps a
+// recipe by its id: a member's as "mine:<slug>" (SSS.cookbookId), Jacob's by
+// its slug, so a copy and Jacob's recipe of the same name are never mixed up,
+// and what's kept about a member's dishes is what Sign out forgets.
+const { cookbookId, isCookbookId } = window.SSS;
+const MINE = cookbookId("");
+
+// A link (an ingredient's, or an index entry's) from one of a member's
+// recipes, with its recipe given as an id.
+const linkAsId = (l) => (typeof l?.recipe === "string" ? { ...l, recipe: cookbookId(l.recipe) } : l);
+const entryAsId = (e) => ({ ...e, slug: cookbookId(e.slug), links: (e.links || []).map(linkAsId) });
+
+// Every recipe the lineup may hold, as index entries whose `slug` is the
+// recipe's id, for naming and opening what's on it: a member's cookbook and
+// Jacob's recipes (one of his can go on their menu from his recipe page).
+// `cookbook` is the cookbook's entries as GET /api/cookbook gives them, or
+// null for anyone else.
+export const lineupKnown = (cookbook, jacobs) => [...(cookbook || []).map(entryAsId), ...jacobs];
+
+// The recipes the menu page's search picks from (`pick`), and every recipe
+// the lineup may hold (`known`, from lineupKnown), as index entries by id,
+// with loadRecipes' `note` (why these aren't the member's cookbook).
+export async function lineupIndex() {
+  const { book, recipes, note } = await loadRecipes("mine");
+  if (book !== "mine") return { pick: recipes, known: recipes, note };
+  const pick = recipes.map(entryAsId);
+  return { pick, known: lineupKnown(recipes, await getJSON("recipes/index.json").catch(() => [])), note };
+}
+
+// The recipe with this id, or null when it can't be opened. A member's
+// recipe links to others in their cookbook by slug, so its links are given as
+// ids too: a nested recipe is their own, never Jacob's of the same name.
+export async function lineupRecipe(id) {
+  if (!isCookbookId(id)) return getJSON(`recipes/${id}.json`).catch(() => null);
+  const { recipe } = await openRecipe(id.slice(MINE.length));
+  if (!recipe || !Array.isArray(recipe.ingredients)) return recipe || null;
+  return { ...recipe, ingredients: recipe.ingredients.map((e) => (e && Array.isArray(e.items) ? { ...e, items: e.items.map(linkAsId) } : linkAsId(e))) };
+}

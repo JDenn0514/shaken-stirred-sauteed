@@ -64,21 +64,24 @@ window.SSS = (() => {
   const recipeHref = (id) => (isCookbookId(id) ? `recipe.html?mine=${encodeURIComponent(id.slice(MINE.length))}` : `recipe.html?r=${encodeURIComponent(id)}`);
 
   // Signing out forgets what was being edited on this device (the editor's
-  // drafts and the intake's review), and everything kept about a member's
-  // recipes, so the next person on a shared phone doesn't find it. A visitor's
-  // own things (lineup, progress and timers for Jacob's recipes) stay.
+  // drafts and the intake's review), the menu ("sss:lineup"), and everything
+  // kept about a member's recipes (their progress, the menu's answers and
+  // timers), so the next person on a shared phone doesn't find it. Progress
+  // and timers for Jacob's recipes stay, and the prep choice ("sss:prep-first").
   // Then it tells the pages that keep them, in this tab and the others
   // (through a "storage" event), so an open editor doesn't write its draft back.
   const SIGNED_OUT = "sss:signed-out";
+  const EDITING = /^sss:(draft:|new:|intake$)/;
   const editingKeys = () => {
     try {
       // Sorted: browsers list localStorage in different orders.
-      return Object.keys(localStorage).filter((key) => /^sss:(draft:|new:|intake$)/.test(key)).sort();
+      return Object.keys(localStorage).filter((key) => EDITING.test(key)).sort();
     } catch {
       return [];
     }
   };
-  // The titles of what's unsaved, for the question Sign out asks first.
+  // The titles of what's unsaved, for the question Sign out asks first (the
+  // menu isn't asked about: it's forgotten too, but isn't being edited).
   const unsaved = () => [...new Set(editingKeys().map((key) => {
     try {
       const kept = JSON.parse(localStorage.getItem(key));
@@ -92,14 +95,32 @@ window.SSS = (() => {
   // have run out, or the member been taken off the invite list.
   // Then it tells the pages showing the member's things, in this tab and the
   // others, to take them off the screen (onCookbookGone), so an open recipe
-  // can't keep its progress on the device again.
+  // can't keep its progress on the device again. Their dishes come off the
+  // menu, with what's kept about cooking it; Jacob's stay (only Sign out
+  // forgets the whole menu, since this runs whenever a page opens signed out).
   const COOKBOOK_GONE = "sss:cookbook-gone";
+  // Anything that names a member's recipe (its id, "mine:<slug>") is theirs,
+  // wherever it's kept, so no list of what's kept can fall behind (the laws in
+  // tests/e2e/forget-laws.spec.mjs plant ids in keys and fields the site
+  // doesn't have yet). A key that names one goes; a value that names one keeps
+  // the rest (Jacob's dishes, timers and progress), and goes if nothing's left.
+  // What's being edited stays until Sign out, which asks about it first.
+  const mentions = (v) => JSON.stringify(v).includes(MINE);
+  const scrub = (v) => Array.isArray(v) ? v.filter((x) => !mentions(x))
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k, x]) => !k.includes(MINE) && !(typeof x === "string" && x.includes(MINE))).map(([k, x]) => [k, scrub(x)]))
+    : v;
   const forgetCookbook = () => {
     try {
-      for (const key of Object.keys(localStorage)) if (/^sss:(progress|answers):/.test(key) && isCookbookId(key.replace(/^sss:\w+:/, ""))) localStorage.removeItem(key);
-      const timers = JSON.parse(localStorage.getItem("sss:timers") || "[]");
-      if (Array.isArray(timers) && timers.some((t) => isCookbookId(t?.slug))) {
-        localStorage.setItem("sss:timers", JSON.stringify(timers.filter((t) => !isCookbookId(t?.slug))));
+      for (const key of Object.keys(localStorage)) {
+        const raw = localStorage.getItem(key) ?? "";
+        if (EDITING.test(key) || !(key.includes(MINE) || raw.includes(MINE))) continue;
+        let kept;
+        try { kept = key.includes(MINE) ? undefined : JSON.parse(raw); } catch {}
+        // Cooking the menu is replanned from the start, not resumed without them.
+        if (key === "sss:lineup" && kept && typeof kept === "object") delete kept.cooking;
+        kept = kept === undefined ? undefined : scrub(kept);
+        if (kept === undefined || mentions(kept)) localStorage.removeItem(key);
+        else localStorage.setItem(key, JSON.stringify(kept));
       }
       localStorage.setItem(COOKBOOK_GONE, String(Date.now()));
       localStorage.removeItem(COOKBOOK_GONE);
@@ -125,6 +146,8 @@ window.SSS = (() => {
   // the 401, and nothing of a member's belongs on a signed-out device.
   if (!signedIn) forgetCookbook();
   const forgetEditing = () => {
+    // The menu first, so a page told the cookbook's gone draws it empty.
+    try { localStorage.removeItem("sss:lineup"); } catch {}
     forgetCookbook();
     try {
       for (const key of editingKeys()) localStorage.removeItem(key);
@@ -248,5 +271,5 @@ window.SSS = (() => {
     return { steps, differs };
   }
 
-  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, onCookbookGone, cookbookId, recipeHref, forgetCookbook };
+  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, onCookbookGone, cookbookId, isCookbookId, recipeHref, forgetCookbook };
 })();

@@ -14,7 +14,7 @@ window.SSSMenuPeek = (() => {
     const open = host.querySelector(".menu-peek-toggle")?.getAttribute("aria-expanded") === "true";
     const dishes = Menu.load().dishes.map((d) => recipes.find((r) => r.slug === d.slug) || { slug: d.slug, title: d.slug });
     const row = (r) => `<li class="fam-${esc(r.category || "cooking")}">
-        <a href="recipe.html?r=${encodeURIComponent(r.slug)}">${esc(r.title)}</a><span class="menu-dots" aria-hidden="true"></span>
+        <a href="${esc(window.SSS.recipeHref(r.slug))}">${esc(r.title)}</a><span class="menu-dots" aria-hidden="true"></span>
         <span class="menu-time">${r.totalMinutes ? fmtMinutes(r.totalMinutes) : ""}</span></li>`;
     host.innerHTML = `<section class="menu-peek${dishes.length ? "" : " empty"}" aria-labelledby="peek-h">
         <h2 class="menu-peek-head" id="peek-h">Your menu</h2>

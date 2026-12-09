@@ -27,14 +27,24 @@ test.describe("a member's recipe page", () => {
   });
 
   // Edit opens the member's own recipe, never Jacob's of the same name
-  // (member-saving.spec.mjs). The menu comes with the lineup on the cookbook
-  // (#114): until then it doesn't show.
-  test("has Edit for their own recipe, and no Add to menu yet", async ({ page, baseURL }) => {
+  // (member-saving.spec.mjs).
+  test("has Edit for their own recipe", async ({ page, baseURL }) => {
     await signInAsMember(page, baseURL);
     await page.goto("recipe.html?mine=daiquiri");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(mine.title);
     await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveAttribute("href", "edit.html?mine=daiquiri");
-    await expect(page.getByRole("button", { name: /Add to menu/ })).toHaveCount(0);
+  });
+
+  // On the menu by its id, so Jacob's Daiquiri isn't on it too
+  // (member-menu.spec.mjs).
+  test("Add to menu puts their own recipe on the menu, not Jacob's of the same name", async ({ page, baseURL }) => {
+    await signInAsMember(page, baseURL);
+    await page.goto("recipe.html?mine=daiquiri");
+    await page.getByRole("button", { name: "+ Add to menu" }).click();
+    await expect(page.getByRole("button", { name: /On your menu/ })).toBeVisible();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sss:lineup")).dishes)).toEqual([{ slug: "mine:daiquiri" }]);
+    await page.goto("recipe.html?r=daiquiri");
+    await expect(page.getByRole("button", { name: "+ Add to menu" })).toBeVisible();
   });
 
   test("one that isn't in their cookbook says so", async ({ page, baseURL }) => {
@@ -127,13 +137,23 @@ test("Sign out forgets a member's recipe on this device, and Jacob's progress st
 // forgotten when a page finds out, as with the Sign out button.
 test.describe("a session that has ended", () => {
   const kept = { "sss:progress:mine:daiquiri": JSON.stringify({ ing: [], steps: [0] }), "sss:progress:daiquiri": JSON.stringify({ ing: [], steps: [0] }),
-    "sss:timers": JSON.stringify([{ id: "t1", slug: "mine:daiquiri", title: "My Daiquiri", step: 1, cue: "", ends: null, left: 9000, total: 15000 }]) };
+    "sss:timers": JSON.stringify([{ id: "t1", slug: "mine:daiquiri", title: "My Daiquiri", step: 1, cue: "", ends: null, left: 9000, total: 15000 }]),
+    "sss:lineup": JSON.stringify({ dishes: [{ slug: "mine:daiquiri" }, { slug: "daiquiri" }], ahead: { "mine:daiquiri": true }, aheadDone: { "mine:daiquiri": true } }) };
   const plant = (page) => page.addInitScript((k) => {
     if (sessionStorage.getItem("planted")) return;
     for (const [key, value] of Object.entries(k)) localStorage.setItem(key, value);
     sessionStorage.setItem("planted", "1");
   }, kept);
   const left = (page) => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  // Forgotten: the member's recipes, and their dishes on the menu. Kept:
+  // Jacob's recipe's progress and his dishes on the menu (only Sign out
+  // forgets the whole menu).
+  const forgot = async (page) => {
+    await expect.poll(() => left(page)).not.toMatch(/mine:|My Daiquiri/);
+    const rest = JSON.parse(await left(page));
+    expect(Object.keys(rest)).toContain("sss:progress:daiquiri");
+    expect(JSON.parse(rest["sss:lineup"]).dishes).toEqual([{ slug: "daiquiri" }]);
+  };
   const ended = (route) => route.fulfill({ status: 401, json: { error: "Sign in first." }, headers: { "Set-Cookie": "signed-in=; Path=/; Max-Age=0" } });
 
   for (const [where, url, api] of [
@@ -146,10 +166,27 @@ test.describe("a session that has ended", () => {
       await page.route(api, ended);
       await plant(page);
       await page.goto(url);
-      await expect.poll(() => left(page)).not.toMatch(/mine:|My Daiquiri/);
-      expect(Object.keys(JSON.parse(await left(page)))).toContain("sss:progress:daiquiri");
+      await forgot(page);
     });
   }
+
+  // From tests/e2e/forget-laws.spec.mjs: a key the site doesn't have yet, and
+  // a field the menu may gain, are forgotten too, without listing them; a
+  // draft stays until Sign out, which asks about it first.
+  test("forgets what's kept about a member's recipe wherever it's kept, but not a draft", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("planted")) return;
+      localStorage.setItem("sss:answers:lemon-bars", JSON.stringify("mine:paloma"));
+      localStorage.setItem("sss:lineup", JSON.stringify({ dishes: [{ slug: "daiquiri" }, { slug: "mine:paloma" }], notes: { "mine:paloma": "x", daiquiri: "y" } }));
+      localStorage.setItem("sss:draft:mine:paloma", JSON.stringify({ recipe: { title: "Paloma" } }));
+      sessionStorage.setItem("planted", "1");
+    });
+    await page.goto("index.html");
+    await expect.poll(() => page.evaluate(() => ({ ...localStorage }))).toEqual({
+      "sss:lineup": JSON.stringify({ dishes: [{ slug: "daiquiri" }], notes: { daiquiri: "y" } }),
+      "sss:draft:mine:paloma": JSON.stringify({ recipe: { title: "Paloma" } }),
+    });
+  });
 
   // Another tab found out: this one takes the recipe off the screen, so a tick
   // can't keep anything of it on the device again.
@@ -170,8 +207,7 @@ test.describe("a session that has ended", () => {
     test(`ran out unseen, ${url} forgets the cookbook's recipes when opened signed out`, async ({ page }) => {
       await plant(page);
       await page.goto(url);
-      await expect.poll(() => left(page)).not.toMatch(/mine:|My Daiquiri/);
-      expect(Object.keys(JSON.parse(await left(page)))).toContain("sss:progress:daiquiri");
+      await forgot(page);
     });
   }
 });

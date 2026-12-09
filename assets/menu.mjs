@@ -4,18 +4,22 @@
 // menu-cook.mjs, opened at menu.html#cook. See docs/specs/meal-planner-design.md.
 import { planLineup } from "./planner.mjs";
 import { openCook } from "./menu-cook.mjs";
+import { lineupIndex, lineupRecipe, noteHTML } from "./recipe-source.mjs";
 
-const { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups } = window.SSS;
+const { CATEGORIES, esc, fmtMinutes, totalMinutes, toGroups, recipeHref } = window.SSS;
 const Menu = window.SSSMenu;
 const $ = (id) => document.getElementById(id);
 const top = $("menu-top"), body = $("menu-body"), searchBox = $("menu-search"), search = $("search");
 
 // ===== Recipes =====
-let index = [];
-const bySlug = (slug) => index.find((r) => r.slug === slug);
+// What the search picks from (`index`: a signed-in member's cookbook, or
+// Jacob's recipes) and every recipe the menu may hold (`known`), each by its
+// id ("mine:<slug>" for a member's): lineupIndex in assets/recipe-source.mjs.
+let index = [], known = [];
+const bySlug = (slug) => known.find((r) => r.slug === slug);
 const cache = new Map();
 const fetchRecipe = (slug) => {
-  if (!cache.has(slug)) cache.set(slug, getJSON(`recipes/${slug}.json`).catch(() => null));
+  if (!cache.has(slug)) cache.set(slug, lineupRecipe(slug));
   return cache.get(slug);
 };
 const ingredientsOf = (r) => toGroups(r.ingredients).flatMap((g) => g.items).filter((i) => i && typeof i === "object");
@@ -112,7 +116,7 @@ function render() {
   // While searching, your menu sits beside the results on a wide screen.
   peek.hidden = !searching();
   page.classList.toggle("has-peek", searching());
-  if (searching() && window.SSSMenuPeek) window.SSSMenuPeek.render(peek, index);
+  if (searching() && window.SSSMenuPeek) window.SSSMenuPeek.render(peek, known);
   if (searching()) {
     const p = params();
     state = { q: p.get("q") || "", cat: p.get("cat") || "all" };
@@ -150,7 +154,7 @@ function renderSearch(menu) {
       `<button class="tab" type="button" data-cat="${k}" aria-pressed="${state.cat === k}">${label}<span class="n">${c}</span></button>`).join("")}</nav>
     ${shown.length ? `<ul class="menu-results">${shown.map((r) => `<li class="fam-${esc(r.category)}"${icon(r) ? ` data-icon="${esc(icon(r))}"` : ""}>
         <span class="card-icon" aria-hidden="true"></span>
-        <a class="menu-result" href="recipe.html?r=${encodeURIComponent(r.slug)}"><b>${esc(r.title)}</b>${r.description ? `<span>${esc(r.description)}</span>` : ""}</a>
+        <a class="menu-result" href="${esc(recipeHref(r.slug))}"><b>${esc(r.title)}</b>${r.description ? `<span>${esc(r.description)}</span>` : ""}</a>
         ${menu.dishes.some((d) => d.slug === r.slug) ? `<span class="menu-added">✓ Added</span>`
           : `<button class="btn menu-add" type="button" data-add="${esc(r.slug)}" aria-label="+ Add ${esc(r.title)}">+ Add</button>`}
       </li>`).join("")}</ul>` : `<p class="muted">No recipes match “${esc(state.q)}”.</p>`}`;
@@ -263,7 +267,7 @@ function drawCard(menu) {
     return `<li class="${fam(d.slug)}">
       <span class="menu-anchor"><button class="menu-dish" type="button" aria-haspopup="menu" aria-expanded="${openPop === key}" data-pop="${esc(key)}">${esc(title(d.slug))}</button>
       ${openPop === key ? `<span class="menu-pop" role="menu">
-        <a role="menuitem" href="recipe.html?r=${encodeURIComponent(d.slug)}">Open the recipe</a>
+        <a role="menuitem" href="${esc(recipeHref(d.slug))}">Open the recipe</a>
         <button type="button" role="menuitem" data-move="${esc(d.slug)}" data-course="${course === "Main" ? "Dessert" : "Main"}">Move to ${course === "Main" ? "Dessert" : "Main"}</button>
         <button type="button" role="menuitem" class="menu-danger" data-remove="${esc(d.slug)}">Remove from menu</button></span>` : ""}</span>
       <span class="menu-dots" aria-hidden="true"></span><span class="menu-time">${time(d.slug)}</span>
@@ -475,4 +479,30 @@ function closeCook() {
 }
 window.addEventListener("popstate", () => { sync(); render(); });
 
-getJSON("recipes/index.json").then((list) => { index = list; }).catch(() => {}).finally(() => { render(); sync(); });
+// The recipes to pick from. Loaded again when a member signs out or their
+// session ends (in this tab or another), which forgets the menu or their dishes
+// on it (SSS.forgetCookbook): their recipes held here are let go, cooking
+// closes, and the menu is drawn again. An answer a newer load has replaced (a
+// cookbook arriving after Sign out) is dropped.
+let loads = 0;
+function load() {
+  const n = ++loads;
+  return lineupIndex().then((list) => {
+    if (n !== loads) return;
+    ({ pick: index, known } = list);
+    document.getElementById("menu-note").innerHTML = noteHTML(list.note);
+  }).catch(() => {}).finally(() => { if (n === loads) { render(); sync(); } });
+}
+window.SSS.onCookbookGone(() => {
+  cache.clear();
+  index = [];
+  known = [];
+  document.getElementById("menu-note").innerHTML = "";
+  openPop = null;
+  if (cook) { cook.close(); cook = null; }
+  if (location.hash === "#cook") history.replaceState(null, "", location.pathname + location.search);
+  Menu.paintNav();
+  render();
+  load();
+});
+load();
