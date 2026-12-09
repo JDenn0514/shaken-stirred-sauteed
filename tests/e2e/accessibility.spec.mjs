@@ -86,6 +86,11 @@ const PAGES = [
   ["privacy page", "privacy.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy")],
   ["menu page, empty", "menu.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Let's make something")],
   ["menu page, searching", "menu.html?q=lemon", (page) => expect(page.getByRole("button", { name: "+ Add" })).toBeVisible()],
+  // A member whose cookbook can't be reached (tests/e2e/member-menu.spec.mjs).
+  ["menu page, a member's cookbook out of reach", "menu.html", (page) => expect(page.getByText(/^Couldn't reach your cookbook/)).toBeVisible(), null, async (page) => {
+    await member()(page);
+    await page.route("**/api/cookbook", (route) => route.abort("internetdisconnected"));
+  }],
   ["menu page with dishes, a nested recipe and a make-ahead line", "menu.html", async (page) => {
     await expect(page.getByRole("region", { name: "Ahead of time" })).toBeVisible();
   }, ["roast-chicken", "green-beans", "slow-cake"]],

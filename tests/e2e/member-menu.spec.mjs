@@ -74,3 +74,14 @@ test("while searching, the menu beside the search names my dishes and Jacob's", 
   await expect(peek.getByRole("link", { name: "Paloma" })).toHaveAttribute("href", "recipe.html?mine=paloma");
   await expect(peek.getByRole("link", { name: "Lemon Bars" })).toHaveAttribute("href", "recipe.html?r=lemon-bars");
 });
+
+// Offline, the service worker can still give Jacob's recipes, so the search
+// picks from those, and the page says why, as the recipes page does.
+test("when my cookbook can't be reached, the search picks from Jacob's recipes and says why", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await page.route("**/api/cookbook", (route) => route.abort("internetdisconnected"));
+  await page.goto("menu.html");
+  await expect(page.getByRole("status").filter({ hasText: "Couldn't reach your cookbook" })).toHaveText("Couldn't reach your cookbook, so these are Jacob's recipes. Check your connection and reload.");
+  await page.getByRole("searchbox", { name: "Search recipes" }).fill("Daiquiri");
+  await expect(page.getByRole("listitem").filter({ hasText: "Daiquiri" }).first()).toBeVisible();
+});

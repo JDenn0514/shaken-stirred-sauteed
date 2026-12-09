@@ -4,7 +4,7 @@
 // menu-cook.mjs, opened at menu.html#cook. See docs/specs/meal-planner-design.md.
 import { planLineup } from "./planner.mjs";
 import { openCook } from "./menu-cook.mjs";
-import { lineupIndex, lineupRecipe } from "./recipe-source.mjs";
+import { lineupIndex, lineupRecipe, noteHTML } from "./recipe-source.mjs";
 
 const { CATEGORIES, esc, fmtMinutes, totalMinutes, toGroups, recipeHref } = window.SSS;
 const Menu = window.SSSMenu;
@@ -487,12 +487,17 @@ window.addEventListener("popstate", () => { sync(); render(); });
 let loads = 0;
 function load() {
   const n = ++loads;
-  return lineupIndex().then((list) => { if (n === loads) ({ pick: index, known } = list); }).catch(() => {}).finally(() => { if (n === loads) { render(); sync(); } });
+  return lineupIndex().then((list) => {
+    if (n !== loads) return;
+    ({ pick: index, known } = list);
+    document.getElementById("menu-note").innerHTML = noteHTML(list.note);
+  }).catch(() => {}).finally(() => { if (n === loads) { render(); sync(); } });
 }
 window.SSS.onCookbookGone(() => {
   cache.clear();
   index = [];
   known = [];
+  document.getElementById("menu-note").innerHTML = "";
   openPop = null;
   if (cook) { cook.close(); cook = null; }
   if (location.hash === "#cook") history.replaceState(null, "", location.pathname + location.search);

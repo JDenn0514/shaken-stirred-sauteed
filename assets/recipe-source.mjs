@@ -154,12 +154,13 @@ const entryAsId = (e) => ({ ...e, slug: cookbookId(e.slug), links: (e.links || [
 export const lineupKnown = (cookbook, jacobs) => [...(cookbook || []).map(entryAsId), ...jacobs];
 
 // The recipes the menu page's search picks from (`pick`), and every recipe
-// the lineup may hold (`known`, from lineupKnown), as index entries by id.
+// the lineup may hold (`known`, from lineupKnown), as index entries by id,
+// with loadRecipes' `note` (why these aren't the member's cookbook).
 export async function lineupIndex() {
-  const { book, recipes } = await loadRecipes("mine");
-  if (book !== "mine") return { pick: recipes, known: recipes };
+  const { book, recipes, note } = await loadRecipes("mine");
+  if (book !== "mine") return { pick: recipes, known: recipes, note };
   const pick = recipes.map(entryAsId);
-  return { pick, known: lineupKnown(recipes, await getJSON("recipes/index.json").catch(() => [])) };
+  return { pick, known: lineupKnown(recipes, await getJSON("recipes/index.json").catch(() => [])), note };
 }
 
 // The recipe with this id, or null when it can't be opened. A member's
