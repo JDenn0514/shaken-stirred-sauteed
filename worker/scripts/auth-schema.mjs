@@ -14,6 +14,6 @@ const dir = new URL("../migrations/", import.meta.url);
 const db = new DatabaseSync(":memory:");
 for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(file, dir), "utf8"));
 
-const env = { SITE_URL: "https://example.com", BETTER_AUTH_SECRET: "x".repeat(32), GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "x" };
+const env = { SITE_URL: "https://example.com", BETTER_AUTH_SECRET: "x".repeat(32), GITHUB_CLIENT_ID: "x", GITHUB_CLIENT_SECRET: "x", GOOGLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "x" };
 const { compileMigrations } = await getMigrations(authOptions(env, db));
 process.stdout.write(await compileMigrations());

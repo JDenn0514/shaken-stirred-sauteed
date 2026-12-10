@@ -7,7 +7,8 @@
 import { env } from "cloudflare:test";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Browser, browser, signIn } from "./browser.ts";
+import { COOKBOOK_ACTIONS } from "../src/cookbook.ts";
+import { type Browser, browser, signIn, signInWithGoogle } from "./browser.ts";
 
 // The Worker's code, as text.
 const SOURCES = import.meta.glob<string>("../src/*.ts", { query: "?raw", import: "default", eager: true });
@@ -19,14 +20,14 @@ const opts = { numRuns: RUNS, seed };
 // A piece of a path: one of the Worker's own words, or anything, including
 // broken %-codes, which trip up decoding.
 const segment = fc.oneof(
-  fc.constantFrom("me", "recipe", "save", "delete", "fetch", "signin", "signout", "auth", "callback", "github", "error", "salsa", "session", "sign-out", "sign-in", "get-session", "list-accounts"),
+  fc.constantFrom("me", "cookbook", "recipe", "save", "delete", "add", "fetch", "signin", "signout", "auth", "callback", "github", "google", "error", "salsa", "session", "account", "download", "invites", "remove", "sign-out", "sign-in", "get-session", "list-accounts"),
   fc.constantFrom("%", "%E0", "%zz", "%2F", "..", "%00"),
   fc.stringMatching(/^[a-z0-9%.~_-]{1,12}$/),
 );
 // The Worker's routes. A route its code names but this list doesn't fails the
 // first test below, so every new route gets these laws.
-const ROUTES = ["/api/recipe", "/api/me", "/api/save", "/api/delete", "/api/fetch", "/api/signin", "/api/signout", "/api/auth/callback/github", "/api/auth/error",
-  // Better Auth's own routes start here; only the two above are open.
+const ROUTES = ["/api/recipe", "/api/me", "/api/cookbook", "/api/cookbook/pesto", "/api/cookbook/save", "/api/cookbook/delete", "/api/cookbook/add", "/api/account", "/api/account/download", "/api/account/delete", "/api/invites", "/api/invites/add", "/api/invites/remove", "/api/save", "/api/delete", "/api/fetch", "/api/signin", "/api/signout", "/api/auth/callback/github", "/api/auth/callback/google", "/api/auth/error",
+  // Better Auth's own routes start here; only the three above are open.
   "/api/auth"];
 
 // Mostly the start of one of the Worker's routes, then up to two more pieces.
@@ -42,7 +43,7 @@ const method = fc.constantFrom("GET", "GET", "POST", "POST", "PUT", "DELETE", "P
 
 // The routes anyone can use without signing in. Every other path under /api/
 // is for people who are signed in.
-const PUBLIC = new Set(["/api/signin", "/api/signout", "/api/auth/callback/github", "/api/auth/error"]);
+const PUBLIC = new Set(["/api/signin", "/api/signout", "/api/auth/callback/github", "/api/auth/callback/google", "/api/auth/error"]);
 
 // A cookie someone made up, as a browser would send it: a session token that
 // was never issued, or junk.
@@ -61,6 +62,12 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
     // Finding none means the law read the wrong files, not that all is well.
     expect(named.size, "no routes found in ../src/*.ts: is SOURCES reading the Worker's code?").toBeGreaterThan(0);
     expect([...named].filter((p) => !ROUTES.includes(p)), "add these to ROUTES in access-laws.test.ts").toEqual([]);
+  });
+
+  // Each of a member's cookbook actions (POST /api/cookbook/<action>) is
+  // built from one list, so its route may not be written out in the code.
+  it("cover every cookbook action", () => {
+    expect(COOKBOOK_ACTIONS.map((a) => `/api/cookbook/${a}`).filter((p) => !ROUTES.includes(p)), "add these to ROUTES in access-laws.test.ts").toEqual([]);
   });
 
   it("signed out, every route but sign-in's own answers 401, whatever the cookie", async () => {
@@ -91,6 +98,35 @@ describe(`access laws (seed ${seed})`, { timeout: 30_000 }, () => {
       const { b } = await signIn("lawEditor");
       const res = await b.fetch(p, { method: m });
       expect(res.status, `${m} ${p}`).not.toBe(500);
+    }), opts);
+  });
+
+  // A member (Google, invited) reaches nothing of the owner's: every route a
+  // signed-in person can use answers them 404, as for a page that isn't there,
+  // but "who's signed in", getting a web page for the intake (POST, sent no
+  // address, so 400) and their cookbook: its list and its recipes, which
+  // only answer GET (this member's cookbook is empty, so every recipe is 404),
+  // and its actions (COOKBOOK_ACTIONS: save, delete, add), which answer POST
+  // (sent nothing, so 400), and their Account page's routes: Download my
+  // cookbook (GET) and Delete my account (POST, sent no phrase, so 400). The
+  // owner's invite list (/api/invites) is among the 404s.
+  // Never 401, which would sign them out of the pages, and never anything the owner would get.
+  it("a member gets 404 from every route but who's signed in, getting a web page, their cookbook and their account", async () => {
+    await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('law-member@example.com', ?)`).bind(new Date().toISOString()).run();
+    const { b: member } = await signInWithGoogle("lawMember");
+    const owned = path.filter((p) => !PUBLIC.has(new URL(p, "https://x.test").pathname));
+    await fc.assert(fc.asyncProperty(owned, method, async (p, m) => {
+      const res = await member.fetch(p, { method: m });
+      const at = new URL(p, "https://x.test").pathname;
+      const changes = COOKBOOK_ACTIONS.some((a) => at === `/api/cookbook/${a}`);
+      const expected = at === "/api/cookbook" ? (m === "GET" ? 200 : 405)
+        : at === "/api/fetch" ? (m === "POST" ? 400 : 405)
+        : changes && m === "POST" ? 400
+        : /^\/api\/cookbook\/[^/]+$/.test(at) ? (m === "GET" ? 404 : 405)
+        : at === "/api/account/download" ? (m === "GET" ? 200 : 405)
+        : at === "/api/account/delete" ? (m === "POST" ? 400 : 405)
+        : m === "GET" && at === "/api/me" ? 200 : 404;
+      expect(res.status, `${m} ${p}`).toBe(expected);
     }), opts);
   });
 

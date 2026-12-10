@@ -14,6 +14,8 @@
     "unicorn/no-array-sort": "off"
   },
   "env": { "browser": true, "es2024": true },
+  // The site's own rules (lint/sss.mjs), switched on where they apply below.
+  "jsPlugins": ["./lint/sss.mjs"],
   // assets/vendor: other people's code (pdf.js), committed as they publish it.
   // .claude/skills/security-audit: Cloudflare's skill, installed by `npx skills`
   // (skills-lock.json); editing it would break the lock's hash.
@@ -40,6 +42,10 @@
     },
     { "files": ["tests/e2e/fixtures.mjs"], "rules": { "no-restricted-imports": "off" } },
     // The Worker's helper script, test settings and fake GitHub run in Node.
-    { "files": ["worker/scripts/**", "worker/test/**", "worker/*.config.ts"], "env": { "node": true } }
+    { "files": ["worker/scripts/**", "worker/test/**", "worker/*.config.ts"], "env": { "node": true } },
+    // The Worker retries through twice() and asks assets/recipe-checks.js
+    // about a recipe's ingredients (lint/sss.mjs says why).
+    { "files": ["worker/src/**"], "rules": { "sss/retry-with-twice": "error", "sss/recipe-shape-in-checks": "error" } },
+    { "files": ["lint/**"], "env": { "node": true } }
   ]
 }

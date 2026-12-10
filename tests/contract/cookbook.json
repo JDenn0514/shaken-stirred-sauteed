@@ -1,0 +1,1503 @@
+{
+  "_about": "Example answers from the Worker cookbook routes and the Account page's (Download my cookbook, Delete my account, and the owner's invite list) (docs/specs/multi-user-design.md, \"Testing Decisions\"). worker/test/contract.test.ts makes each request for real and checks the answer is this one; the browser tests fake the cookbook with these same answers (tests/e2e/fixtures.mjs). Change an answer here when the Worker changes it. \"recipes\" is the cookbook each example starts with; \"send\" is the request's JSON body, for a POST; \"body\" was made by the real indexEntry (assets/recipe-checks.js), not by hand. \"public\" is Jacob's public recipes as the site's files hold them, for Add to my cookbook; \"copies\" marks recipes in the cookbook as copies (slug -> the public recipe's slug). \"used\" is how many of each daily limit's kind (src/limits.ts) the member has used today, and \"at\" the time the request is made. \"invites\" is the invite list an owner's example starts with; an address that has a user (contract@example.com, the member above) has signed in.",
+  "list": {
+    "request": "GET /api/cookbook",
+    "recipes": {
+      "nanas-meatballs": {
+        "title": "Nana’s Meatballs",
+        "category": "cooking",
+        "added": "2026-11-28",
+        "description": "Sunday sauce, Sunday meatballs.",
+        "time": {
+          "total": 90
+        },
+        "yield": "Serves 6",
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Ground beef"
+          },
+          {
+            "qty": "1 cup",
+            "item": "Breadcrumbs"
+          }
+        ],
+        "steps": [
+          "Mix everything and roll into balls.",
+          {
+            "do": "Simmer in the sauce.",
+            "wait": "1 hr"
+          }
+        ],
+        "tags": {
+          "cuisine": [
+            "italian"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "beef"
+          ]
+        }
+      },
+      "paloma": {
+        "title": "Paloma",
+        "category": "cocktails",
+        "added": "2026-11-29",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.3,
+        "glass": "Highball",
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "Tequila"
+          },
+          {
+            "qty": "4 oz",
+            "item": "Grapefruit soda"
+          }
+        ],
+        "steps": [
+          "Build over ice and stir."
+        ],
+        "tags": {
+          "spirit": [
+            "tequila-mezcal"
+          ],
+          "ingredients": [
+            "grapefruit"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": [
+      {
+        "slug": "nanas-meatballs",
+        "title": "Nana’s Meatballs",
+        "category": "cooking",
+        "kind": "dish",
+        "description": "Sunday sauce, Sunday meatballs.",
+        "yield": "Serves 6",
+        "image": "",
+        "icon": "chicken",
+        "added": "2026-11-28",
+        "facets": {
+          "cuisine": [
+            "italian"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "beef"
+          ],
+          "kind": [
+            "dish"
+          ]
+        },
+        "totalMinutes": 90,
+        "search": "nana’s meatballs sunday sauce, sunday meatballs. cooking italian main protein beef 2 lb ground beef 1 cup breadcrumbs",
+        "links": []
+      },
+      {
+        "slug": "paloma",
+        "title": "Paloma",
+        "category": "cocktails",
+        "kind": "dish",
+        "description": "",
+        "yield": "",
+        "image": "",
+        "icon": "highball",
+        "added": "2026-11-29",
+        "facets": {
+          "spirit": [
+            "tequila-mezcal"
+          ],
+          "ingredients": [
+            "grapefruit"
+          ],
+          "time": [
+            "under-30",
+            "under-60"
+          ],
+          "kind": [
+            "dish"
+          ],
+          "strength": [
+            "medium"
+          ]
+        },
+        "totalMinutes": 5,
+        "search": "paloma cocktails tequila & mezcal grapefruit medium 2 oz tequila 4 oz grapefruit soda highball",
+        "links": []
+      }
+    ]
+  },
+  "empty": {
+    "request": "GET /api/cookbook",
+    "recipes": {},
+    "status": 200,
+    "body": []
+  },
+  "owner": {
+    "request": "GET /api/cookbook",
+    "as": "owner",
+    "status": 404,
+    "body": {
+      "error": "Not found"
+    }
+  },
+  "open": {
+    "request": "GET /api/cookbook/daiquiri",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "slug": "daiquiri",
+      "recipe": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 1
+    }
+  },
+  "open-linked": {
+    "request": "GET /api/cookbook/daiquiri-flight",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "daiquiri-flight": {
+        "title": "Daiquiri Flight",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "3",
+            "item": "Daiquiris",
+            "recipe": "daiquiri"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "slug": "daiquiri-flight",
+      "recipe": {
+        "title": "Daiquiri Flight",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "3",
+            "item": "Daiquiris",
+            "recipe": "daiquiri"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 1
+    }
+  },
+  "missing": {
+    "request": "GET /api/cookbook/negroni",
+    "recipes": {},
+    "status": 404,
+    "body": {
+      "error": "There's no recipe with that name in your cookbook."
+    }
+  },
+  "save": {
+    "request": "POST /api/cookbook/save",
+    "recipes": {},
+    "send": {
+      "slug": "weeknight-dal",
+      "recipe": {
+        "title": "Weeknight Dal",
+        "category": "cooking",
+        "added": "2026-12-01",
+        "time": {
+          "total": 40
+        },
+        "ingredients": [
+          {
+            "qty": "1 cup",
+            "item": "Red lentils"
+          },
+          {
+            "qty": "1 tbsp",
+            "item": "Ghee"
+          }
+        ],
+        "steps": [
+          "Rinse the lentils.",
+          "Simmer until soft."
+        ],
+        "tags": {
+          "cuisine": [
+            "indian"
+          ],
+          "ingredients": [
+            "beef"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "slug": "weeknight-dal",
+      "title": "Weeknight Dal",
+      "version": 1
+    }
+  },
+  "saved-again": {
+    "request": "POST /api/cookbook/save",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "send": {
+      "slug": "daiquiri",
+      "recipe": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 1
+    },
+    "status": 200,
+    "body": {
+      "slug": "daiquiri",
+      "title": "My Daiquiri",
+      "version": 2
+    }
+  },
+  "changed": {
+    "request": "POST /api/cookbook/save",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "send": {
+      "slug": "daiquiri",
+      "recipe": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 2
+    },
+    "status": 409,
+    "body": {
+      "error": "This recipe changed on another device since you opened it. Your changes are kept in this browser: reload to see the new version, then bring your changes back if you still want them."
+    }
+  },
+  "problems": {
+    "request": "POST /api/cookbook/save",
+    "recipes": {},
+    "send": {
+      "slug": "weeknight-dal",
+      "recipe": {
+        "title": "Weeknight Dal",
+        "category": "cooking",
+        "added": "2026-12-01",
+        "time": {
+          "total": 40
+        },
+        "ingredients": [
+          {
+            "qty": "1 cup",
+            "item": "Red lentils",
+            "recipe": "lentil-stock"
+          }
+        ],
+        "steps": [
+          "Rinse the lentils.",
+          "Simmer until soft."
+        ],
+        "tags": {
+          "cuisine": [
+            "indian"
+          ],
+          "ingredients": [
+            "beef"
+          ]
+        }
+      }
+    },
+    "status": 422,
+    "body": {
+      "error": "This recipe has problems to fix before it can be saved.",
+      "problems": [
+        "\"Red lentils\" links to recipe \"lentil-stock\", which doesn't exist"
+      ]
+    }
+  },
+  "delete": {
+    "request": "POST /api/cookbook/delete",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "send": {
+      "slug": "daiquiri",
+      "version": 1
+    },
+    "status": 200,
+    "body": {
+      "slug": "daiquiri",
+      "title": "My Daiquiri"
+    }
+  },
+  "linked": {
+    "request": "POST /api/cookbook/delete",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "daiquiri-flight": {
+        "title": "Daiquiri Flight",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "3",
+            "item": "Daiquiris",
+            "recipe": "daiquiri"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "send": {
+      "slug": "daiquiri",
+      "version": 1
+    },
+    "status": 409,
+    "body": {
+      "error": "Daiquiri Flight uses this recipe for its \"Daiquiris\". Take that link out first.",
+      "usedBy": [
+        {
+          "slug": "daiquiri-flight",
+          "title": "Daiquiri Flight",
+          "item": "Daiquiris"
+        }
+      ]
+    }
+  },
+  "limit": {
+    "request": "POST /api/cookbook/save",
+    "at": "2026-12-07T20:00:00.000Z",
+    "recipes": {
+      "daiquiri": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      }
+    },
+    "used": {
+      "save": 100
+    },
+    "send": {
+      "slug": "daiquiri",
+      "recipe": {
+        "title": "My Daiquiri",
+        "category": "cocktails",
+        "added": "2026-11-30",
+        "description": "Jacob's, with more lime.",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.5,
+        "glass": "Coupe",
+        "source": {
+          "name": "Grandpa's notebook"
+        },
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "White rum"
+          },
+          {
+            "qty": "1 oz",
+            "item": "Lime juice"
+          },
+          {
+            "qty": "0.75 oz",
+            "item": "Simple syrup"
+          }
+        ],
+        "steps": [
+          "Chill the glass.",
+          {
+            "do": "Shake hard with ice.",
+            "wait": "15 sec",
+            "cue": "The tin frosts over"
+          },
+          "Strain into the glass."
+        ],
+        "notes": [
+          "Taste before you strain."
+        ],
+        "tags": {
+          "spirit": [
+            "rum"
+          ],
+          "ingredients": [
+            "lime"
+          ]
+        }
+      },
+      "version": 1
+    },
+    "status": 429,
+    "body": {
+      "error": "You've saved or deleted 100 times today, the most for one day. Try again tomorrow. Anything you haven't saved is kept in this browser.",
+      "limit": "saves",
+      "resetsAt": "2026-12-08T00:00:00.000Z"
+    }
+  },
+  "copied": {
+    "request": "GET /api/cookbook",
+    "recipes": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        },
+        "source": {
+          "name": "Jacob Dennen's recipe, Shaken, Stirred & Sautéed",
+          "url": "https://shaken-stirred-sauteed.com/recipe.html?r=chicken-tinga"
+        }
+      }
+    },
+    "copies": {
+      "chicken-tinga": "chicken-tinga"
+    },
+    "status": 200,
+    "body": [
+      {
+        "slug": "chicken-tinga",
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "kind": "dish",
+        "description": "",
+        "yield": "",
+        "image": "",
+        "icon": "chicken",
+        "added": "",
+        "facets": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ],
+          "time": [
+            "under-60"
+          ],
+          "kind": [
+            "dish"
+          ]
+        },
+        "totalMinutes": 45,
+        "search": "chicken tinga cooking mexican main protein chicken chile 2 lb chicken breast 2 chipotles in adobo",
+        "links": [],
+        "copiedFrom": "chicken-tinga"
+      }
+    ]
+  },
+  "add": {
+    "request": "POST /api/cookbook/add",
+    "public": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        }
+      }
+    },
+    "send": {
+      "slug": "chicken-tinga"
+    },
+    "status": 200,
+    "body": {
+      "slug": "chicken-tinga",
+      "title": "Chicken Tinga",
+      "added": true
+    }
+  },
+  "added-already": {
+    "request": "POST /api/cookbook/add",
+    "public": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        }
+      }
+    },
+    "recipes": {
+      "chicken-tinga": {
+        "title": "Chicken Tinga",
+        "category": "cooking",
+        "time": {
+          "total": 45
+        },
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Chicken breast"
+          },
+          {
+            "qty": "2",
+            "item": "Chipotles in adobo"
+          }
+        ],
+        "steps": [
+          "Simmer the chicken in the chipotle sauce.",
+          "Shred it."
+        ],
+        "tags": {
+          "cuisine": [
+            "mexican"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "chicken",
+            "chile"
+          ]
+        },
+        "source": {
+          "name": "Jacob Dennen's recipe, Shaken, Stirred & Sautéed",
+          "url": "https://shaken-stirred-sauteed.com/recipe.html?r=chicken-tinga"
+        }
+      }
+    },
+    "copies": {
+      "chicken-tinga": "chicken-tinga"
+    },
+    "send": {
+      "slug": "chicken-tinga"
+    },
+    "status": 200,
+    "body": {
+      "slug": "chicken-tinga",
+      "title": "Chicken Tinga",
+      "added": false
+    }
+  },
+  "download": {
+    "request": "GET /api/account/download",
+    "recipes": {
+      "nanas-meatballs": {
+        "title": "Nana’s Meatballs",
+        "category": "cooking",
+        "added": "2026-11-28",
+        "description": "Sunday sauce, Sunday meatballs.",
+        "time": {
+          "total": 90
+        },
+        "yield": "Serves 6",
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Ground beef"
+          },
+          {
+            "qty": "1 cup",
+            "item": "Breadcrumbs"
+          }
+        ],
+        "steps": [
+          "Mix everything and roll into balls.",
+          {
+            "do": "Simmer in the sauce.",
+            "wait": "1 hr"
+          }
+        ],
+        "tags": {
+          "cuisine": [
+            "italian"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "beef"
+          ]
+        }
+      },
+      "paloma": {
+        "title": "Paloma",
+        "category": "cocktails",
+        "added": "2026-11-29",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.3,
+        "glass": "Highball",
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "Tequila"
+          },
+          {
+            "qty": "4 oz",
+            "item": "Grapefruit soda"
+          }
+        ],
+        "steps": [
+          "Build over ice and stir."
+        ],
+        "tags": {
+          "spirit": [
+            "tequila-mezcal"
+          ],
+          "ingredients": [
+            "grapefruit"
+          ]
+        }
+      }
+    },
+    "status": 200,
+    "body": {
+      "nanas-meatballs": {
+        "title": "Nana’s Meatballs",
+        "category": "cooking",
+        "added": "2026-11-28",
+        "description": "Sunday sauce, Sunday meatballs.",
+        "time": {
+          "total": 90
+        },
+        "yield": "Serves 6",
+        "ingredients": [
+          {
+            "qty": "2 lb",
+            "item": "Ground beef"
+          },
+          {
+            "qty": "1 cup",
+            "item": "Breadcrumbs"
+          }
+        ],
+        "steps": [
+          "Mix everything and roll into balls.",
+          {
+            "do": "Simmer in the sauce.",
+            "wait": "1 hr"
+          }
+        ],
+        "tags": {
+          "cuisine": [
+            "italian"
+          ],
+          "course": [
+            "protein"
+          ],
+          "ingredients": [
+            "beef"
+          ]
+        }
+      },
+      "paloma": {
+        "title": "Paloma",
+        "category": "cocktails",
+        "added": "2026-11-29",
+        "time": {
+          "total": 5
+        },
+        "standardDrinks": 1.3,
+        "glass": "Highball",
+        "ingredients": [
+          {
+            "qty": "2 oz",
+            "item": "Tequila"
+          },
+          {
+            "qty": "4 oz",
+            "item": "Grapefruit soda"
+          }
+        ],
+        "steps": [
+          "Build over ice and stir."
+        ],
+        "tags": {
+          "spirit": [
+            "tequila-mezcal"
+          ],
+          "ingredients": [
+            "grapefruit"
+          ]
+        }
+      }
+    }
+  },
+  "not-deleted": {
+    "request": "POST /api/account/delete",
+    "send": {
+      "confirm": "delete"
+    },
+    "status": 400,
+    "body": {
+      "error": "Type “delete my account” to delete your account."
+    }
+  },
+  "deleted": {
+    "request": "POST /api/account/delete",
+    "send": {
+      "confirm": "delete my account"
+    },
+    "status": 200,
+    "body": {
+      "deleted": true
+    }
+  },
+  "invites": {
+    "request": "GET /api/invites",
+    "as": "owner",
+    "invites": [
+      {
+        "email": "contract@example.com",
+        "invitedAt": "2026-12-01T10:00:00.000Z"
+      },
+      {
+        "email": "sam@example.com",
+        "invitedAt": "2026-12-03T09:30:00.000Z"
+      }
+    ],
+    "status": 200,
+    "body": {
+      "invites": [
+        {
+          "email": "sam@example.com",
+          "invitedAt": "2026-12-03T09:30:00.000Z",
+          "signedIn": false
+        },
+        {
+          "email": "contract@example.com",
+          "invitedAt": "2026-12-01T10:00:00.000Z",
+          "signedIn": true
+        }
+      ]
+    }
+  },
+  "invite": {
+    "request": "POST /api/invites/add",
+    "as": "owner",
+    "at": "2026-12-05T12:00:00.000Z",
+    "invites": [
+      {
+        "email": "sam@example.com",
+        "invitedAt": "2026-12-03T09:30:00.000Z"
+      }
+    ],
+    "send": {
+      "email": "Robin@Example.com"
+    },
+    "status": 200,
+    "body": {
+      "invited": "robin@example.com",
+      "invites": [
+        {
+          "email": "robin@example.com",
+          "invitedAt": "2026-12-05T12:00:00.000Z",
+          "signedIn": false
+        },
+        {
+          "email": "sam@example.com",
+          "invitedAt": "2026-12-03T09:30:00.000Z",
+          "signedIn": false
+        }
+      ]
+    }
+  },
+  "not-an-address": {
+    "request": "POST /api/invites/add",
+    "as": "owner",
+    "invites": [
+      {
+        "email": "sam@example.com",
+        "invitedAt": "2026-12-03T09:30:00.000Z"
+      }
+    ],
+    "send": {
+      "email": "robin"
+    },
+    "status": 400,
+    "body": {
+      "error": "That isn't an email address."
+    }
+  },
+  "uninvite": {
+    "request": "POST /api/invites/remove",
+    "as": "owner",
+    "invites": [
+      {
+        "email": "contract@example.com",
+        "invitedAt": "2026-12-01T10:00:00.000Z"
+      },
+      {
+        "email": "sam@example.com",
+        "invitedAt": "2026-12-03T09:30:00.000Z"
+      }
+    ],
+    "send": {
+      "email": "contract@example.com",
+      "confirm": "contract@example.com"
+    },
+    "status": 200,
+    "body": {
+      "invites": [
+        {
+          "email": "sam@example.com",
+          "invitedAt": "2026-12-03T09:30:00.000Z",
+          "signedIn": false
+        }
+      ]
+    }
+  },
+  "not-uninvited": {
+    "request": "POST /api/invites/remove",
+    "as": "owner",
+    "invites": [
+      {
+        "email": "sam@example.com",
+        "invitedAt": "2026-12-03T09:30:00.000Z"
+      }
+    ],
+    "send": {
+      "email": "sam@example.com",
+      "confirm": "sam"
+    },
+    "status": 400,
+    "body": {
+      "error": "Type their email address to take them off the list."
+    }
+  }
+}

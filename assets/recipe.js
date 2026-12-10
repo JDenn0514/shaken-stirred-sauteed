@@ -3,7 +3,13 @@
   // The page's HTML is drawn by assets/recipe-view.js; this file wires it up.
   const { recipePageHTML, stepsHTML } = window.SSSView;
   const root = document.getElementById("recipe");
-  const slug = new URLSearchParams(location.search).get("r") || "";
+  // Jacob's recipe is at ?r=<slug>; one in a signed-in member's cookbook at
+  // ?mine=<slug> (docs/specs/multi-user-design.md), so the two never collide.
+  // Its progress and timers are kept by its id, "mine:<slug>" (SSS.cookbookId).
+  const params = new URLSearchParams(location.search);
+  const mine = params.has("mine");
+  const slug = (mine ? params.get("mine") : params.get("r")) || "";
+  const id = mine ? window.SSS.cookbookId(slug) : slug;
 
   const fail = (msg) => {
     root.innerHTML = `<a class="back" href="recipes.html">← All recipes</a><p class="error">${esc(msg)}</p>`;
@@ -12,7 +18,7 @@
   if (!/^[a-z0-9-]+$/.test(slug)) return fail("Recipe not found.");
 
   // Progress (checked ingredients / finished steps) is remembered per recipe on this device.
-  const KEY = `sss:progress:${slug}`;
+  const KEY = `sss:progress:${id}`;
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} };
 
@@ -28,13 +34,57 @@
     root.innerHTML = recipePageHTML(r, vocab, {
       prepFirst: prepFirst(),
       cookLabel: window.SSSCook ? window.SSSCook.startLabel(r) : "",
+      // On the menu by its id (a member's as "mine:<slug>"), never mixed up
+      // with Jacob's recipe of the same name.
       menu: !!window.SSSMenu,
     });
-    // Signed in (the readable hint cookie), the recipe can be opened in the editor.
+    // Signed in (the readable hint cookie), the recipe can be opened in the
+    // editor: Jacob's by the owner, a member's own saving to their cookbook.
     if (window.SSS.signedIn) {
-      root.querySelector(".recipe-toprow")?.insertAdjacentHTML("beforeend", `<a class="recipe-edit" data-signed-in href="edit.html?r=${encodeURIComponent(slug)}">Edit</a>`);
+      const edit = `edit.html?${mine ? "mine" : "r"}=${encodeURIComponent(slug)}`;
+      root.querySelector(".recipe-toprow")?.insertAdjacentHTML("beforeend", `<a class="recipe-edit" data-signed-in href="${esc(edit)}">Edit</a>`);
     }
     wire(r);
+    if (!mine && window.SSS.signedIn) offerCopy();
+  }
+
+  // Add to my cookbook (assets/recipe-source.mjs), on Jacob's recipe for a
+  // signed-in member: a button beside Start, or, once they've added it, a link
+  // to their copy. Signing out takes it away.
+  async function offerCopy() {
+    const box = document.createElement("span");
+    box.className = "cookbook-copy";
+    const note = Object.assign(document.createElement("p"), { className: "cookbook-note" });
+    note.setAttribute("role", "status");
+    // Signed out, even while the cookbook is still being asked about.
+    let gone = false;
+    window.SSS.onSignOut(() => { gone = true; box.remove(); note.remove(); });
+    const [{ myCookbook, addToCookbook }, { copyOf }] = await Promise.all([import("./recipe-source.mjs"), import("./recipe-list.mjs")]);
+    const cookbook = await myCookbook();
+    const row = root.querySelector(".start-row");
+    if (!cookbook || !row || gone) return;
+    const copy = copyOf(cookbook, slug);
+    row.append(box);
+    row.after(note);
+    const linkTo = (to) => {
+      box.innerHTML = `<a class="btn cookbook-in" href="${esc(`recipe.html?mine=${encodeURIComponent(to)}`)}"><span aria-hidden="true">✓ </span>In my cookbook</a>`;
+    };
+    if (copy) return linkTo(copy);
+    box.innerHTML = `<button class="btn" type="button"><span aria-hidden="true">+ </span>Add to my cookbook</button>`;
+    const button = box.querySelector("button");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      note.textContent = "";
+      const added = await addToCookbook(slug);
+      if (added.error) {
+        button.disabled = false;
+        note.textContent = added.error;
+        return;
+      }
+      linkTo(added.copy);
+      note.textContent = added.added ? "Added to your cookbook." : "Already in your cookbook.";
+      box.querySelector("a").focus();
+    });
   }
 
   function wire(r) {
@@ -50,7 +100,7 @@
     // Progress is saved by position, so it's only kept while the recipe's
     // ingredients and steps are the same shape as when it was saved
     // (SSSCook.progressFor, shared with the menu's cook mode).
-    const progress = window.SSSCook ? window.SSSCook.progressFor(r, slug).progress : Object.assign({ ing: [], steps: [] }, load());
+    const progress = window.SSSCook ? window.SSSCook.progressFor(r, id).progress : Object.assign({ ing: [], steps: [] }, load());
     const links = window.SSSCook ? window.SSSCook.linkIngredients(r) : null;
     const boxes = [...root.querySelectorAll("[data-ing]")];
 
@@ -99,7 +149,7 @@
       let cook = null;
       const sync = () => {
         if (location.hash === "#cook" && !cook) {
-          cook = window.SSSCook.open({ recipe: r, slug, progress, save, onChange: paint, onClose: close });
+          cook = window.SSSCook.open({ recipe: r, slug: id, progress, save, onChange: paint, onClose: close });
         } else if (location.hash !== "#cook" && cook) {
           cook.close(); cook = null;
         }
@@ -115,6 +165,7 @@
         window.scrollTo(0, 0);
       });
       window.addEventListener("popstate", sync);
+      closeCook = () => { if (cook) { cook.close(); cook = null; } };
       sync();
     }
 
@@ -143,7 +194,7 @@
     if (!Menu || !box) return;
     let open = false;
     const draw = (focus) => {
-      const on = Menu.has(slug);
+      const on = Menu.has(id);
       box.innerHTML = on
         ? `<button class="btn menu-on" type="button" aria-haspopup="menu" aria-expanded="${open}">✓ On your menu <span aria-hidden="true">▾</span></button>
            ${open ? `<span class="menu-pop" role="menu">
@@ -156,8 +207,8 @@
     box.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      if (b.hasAttribute("data-remove")) { Menu.remove(slug); open = false; return draw("button"); }
-      if (!Menu.has(slug)) { Menu.add(slug); return draw("button"); }
+      if (b.hasAttribute("data-remove")) { Menu.remove(id); open = false; return draw("button"); }
+      if (!Menu.has(id)) { Menu.add(id); return draw("button"); }
       open = !open;
       draw(open ? "first" : "button");
     });
@@ -176,8 +227,36 @@
     draw();
   }
 
+  // Closes cook mode, once it's been wired up.
+  let closeCook = () => {};
+
+  // A member's recipe comes from their cookbook (assets/recipe-source.mjs),
+  // once, and stays in memory, so cook mode carries on if the connection
+  // drops. Signing out takes it off the screen; one that arrives after Sign
+  // out isn't drawn.
+  const source = mine ? import("./recipe-source.mjs") : null;
+  let signedOut = false;
+  if (mine) {
+    window.SSS.onCookbookGone(async () => {
+      signedOut = true;
+      closeCook();
+      history.replaceState(null, "", location.pathname + location.search);
+      // Sign out has forgotten what was kept about it already; again, in case
+      // anything here saved after that.
+      window.SSS.forgetCookbook();
+      document.title = "Recipe · Shaken, Stirred & Sautéed";
+      delete root.dataset.icon;
+      fail((await source).SIGN_IN);
+    });
+  }
+  const fromCookbook = async () => {
+    const { recipe, error } = await (await source).openRecipe(slug);
+    return recipe || Promise.reject(error);
+  };
+
   // The tag list only adds the tag links, so the recipe still shows if it fails to load.
-  Promise.all([getJSON(`recipes/${slug}.json`), getJSON("recipes/vocabulary.json").catch(() => null)])
-    .then(([r, vocab]) => render(r, vocab))
-    .catch(() => fail("Recipe not found."));
+  Promise.all([mine ? fromCookbook() : getJSON(`recipes/${slug}.json`), getJSON("recipes/vocabulary.json").catch(() => null)])
+    .then(([r, vocab]) => { if (!signedOut) render(r, vocab); })
+    // A cookbook's error says why (assets/recipe-source.mjs); anything else is "not found".
+    .catch((error) => { if (!signedOut) fail(mine && typeof error === "string" ? error : "Recipe not found."); });
 })();

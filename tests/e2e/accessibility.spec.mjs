@@ -4,7 +4,7 @@
 // floor, not a guarantee.
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, onMenu, signIn, EDITOR_INDEX } from "./fixtures.mjs";
+import { test, expect, onMenu, signIn, signInAsMember, COOKBOOK, EDITOR_INDEX } from "./fixtures.mjs";
 import { ROLLS, CHICKEN, NOODLES, readRecipe } from "./intake-samples.mjs";
 
 // Save is off until something changes, so the saving states change a step first.
@@ -17,6 +17,10 @@ async function changeThenSave(page) {
 const PAGES = [
   ["welcome page", "index.html", (page) => expect(page.locator('[data-count="all"]')).toHaveText("all 6")],
   ["index page", "recipes.html", (page) => expect(page.locator("#count")).toHaveText("6 recipes")],
+  // A member's cookbook (tests/e2e/cookbook.spec.mjs), with the switch to Jacob's.
+  ["index page, a member's cookbook", "recipes.html", (page) => expect(page.locator("#count")).toHaveText("2 recipes"), null, member()],
+  ["index page, a member's cookbook, empty", "recipes.html", (page) => expect(page.getByText("Your cookbook is empty.")).toBeVisible(), null, member("empty")],
+  ["welcome page, a member's cookbook, empty", "index.html", (page) => expect(page.getByText("Your cookbook is empty.")).toBeVisible(), null, member("empty")],
   ["index page with a filter open", "recipes.html?cat=cooking&cuisine=mexican", async (page) => {
     await page.locator("#filters").getByRole("button", { name: /^Cuisine/ }).click();
     const sheet = page.getByRole("dialog", { name: "Cuisine" });
@@ -44,6 +48,11 @@ const PAGES = [
     await expect(cook(page).getByTestId("step-label")).toHaveText("Prep · Step 1 of 6");
   }],
   ["cocktail recipe", "recipe.html?r=daiquiri", (page) => expect(page.getByRole("heading", { level: 1 })).toBeVisible()],
+  // A member's own recipe (tests/e2e/member-recipe.spec.mjs): no Edit or menu button yet.
+  ["recipe page, a member's recipe", "recipe.html?mine=daiquiri", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("My Daiquiri"), null, member()],
+  // Add to my cookbook on Jacob's recipe (tests/e2e/add-to-cookbook.spec.mjs): offered, and once already added.
+  ["recipe page, Add to my cookbook", "recipe.html?r=chicken-tinga", (page) => expect(page.getByRole("button", { name: "Add to my cookbook", exact: true })).toBeVisible(), null, member()],
+  ["recipe page, already in my cookbook", "recipe.html?r=chicken-tinga", (page) => expect(page.getByRole("link", { name: "In my cookbook", exact: true })).toBeVisible(), null, member("copied")],
   ["cook mode, before you start", "recipe.html?r=lemon-bars", async (page) => {
     await page.getByRole("button", { name: "Start baking" }).click();
     await expect(cook(page).getByRole("heading", { name: "Before you start" })).toBeVisible();
@@ -74,8 +83,46 @@ const PAGES = [
     await page.getByRole("button", { name: "Start mixing" }).click();
     await expect(cook(page)).toBeVisible();
   }],
+  ["privacy page", "privacy.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy")],
+  // The Account page (tests/e2e/account.spec.mjs): a member's buttons, a wrong
+  // phrase's message, the account deleted, the owner's invite list, and signed out.
+  ["account page, a member", "account.html", (page) => expect(page.getByRole("button", { name: "Delete my account" })).toBeVisible(), null, member()],
+  ["account page, a member who typed the wrong phrase", "account.html", async (page) => {
+    await page.route("**/api/account/delete", (route) => route.fulfill({ status: COOKBOOK["not-deleted"].status, json: COOKBOOK["not-deleted"].body }));
+    await page.getByLabel("Type “delete my account” to confirm").fill("delete");
+    await page.getByRole("button", { name: "Delete my account" }).click();
+    await expect(page.getByText(COOKBOOK["not-deleted"].body.error)).toBeVisible();
+  }, null, member()],
+  ["account page, the account deleted", "account.html", async (page) => {
+    await page.route("**/api/account/delete", (route) => route.fulfill({ status: COOKBOOK.deleted.status, json: COOKBOOK.deleted.body }));
+    await page.getByLabel("Type “delete my account” to confirm").fill("delete my account");
+    await page.getByRole("button", { name: "Delete my account" }).click();
+    await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
+  }, null, member()],
+  // The owner's: the invite list, a Remove's typed confirmation open with the
+  // Worker's message for the wrong address, and an invite refused.
+  ["account page, the owner", "account.html", (page) => expect(page.getByRole("list", { name: "Invited" }).getByRole("listitem")).toHaveCount(2), null, (page) => signIn(page, test.info().project.use.baseURL)],
+  ["account page, the owner taking someone off the list", "account.html", async (page) => {
+    await page.route("**/api/invites/remove", (route) => route.fulfill({ status: COOKBOOK["not-uninvited"].status, json: COOKBOOK["not-uninvited"].body }));
+    await page.getByRole("button", { name: "Remove sam@example.com" }).click();
+    await page.getByLabel("Type sam@example.com to confirm").fill("sam");
+    await page.getByRole("button", { name: "Take sam@example.com off the list" }).click();
+    await expect(page.getByText(COOKBOOK["not-uninvited"].body.error)).toBeVisible();
+  }, null, (page) => signIn(page, test.info().project.use.baseURL)],
+  ["account page, the owner's invite refused", "account.html", async (page) => {
+    await page.route("**/api/invites/add", (route) => route.fulfill({ status: COOKBOOK["not-an-address"].status, json: COOKBOOK["not-an-address"].body }));
+    await page.getByLabel("Email address to invite").fill("robin");
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(page.getByText(COOKBOOK["not-an-address"].body.error)).toBeVisible();
+  }, null, (page) => signIn(page, test.info().project.use.baseURL)],
+  ["account page, signed out", "account.html", (page) => expect(page.getByText("Sign in to see your account.")).toBeVisible()],
   ["menu page, empty", "menu.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Let's make something")],
   ["menu page, searching", "menu.html?q=lemon", (page) => expect(page.getByRole("button", { name: "+ Add" })).toBeVisible()],
+  // A member whose cookbook can't be reached (tests/e2e/member-menu.spec.mjs).
+  ["menu page, a member's cookbook out of reach", "menu.html", (page) => expect(page.getByText(/^Couldn't reach your cookbook/)).toBeVisible(), null, async (page) => {
+    await member()(page);
+    await page.route("**/api/cookbook", (route) => route.abort("internetdisconnected"));
+  }],
   ["menu page with dishes, a nested recipe and a make-ahead line", "menu.html", async (page) => {
     await expect(page.getByRole("region", { name: "Ahead of time" })).toBeVisible();
   }, ["roast-chicken", "green-beans", "slow-cake"]],
@@ -200,7 +247,7 @@ const PAGES = [
   }, null, signedIn()],
   ["recipe intake signed in to an account that can't edit the site", "intake.html",
     (page) => expect(page.getByRole("contentinfo")).toContainText("This account can't edit this site."), null,
-    signedIn((page) => page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", canEdit: false } })))],
+    signedIn((page) => page.route("**/api/me", (route) => route.fulfill({ json: { name: "A Friend", role: "owner", canEdit: false } })))],
   ["index page after a sign-out that failed", "recipes.html", async (page) => {
     await page.getByRole("contentinfo").getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("contentinfo").getByRole("status")).not.toBeEmpty();
@@ -471,6 +518,11 @@ function signedIn(more = () => {}) {
     await page.context().addCookies([{ name: "signed-in", value: "1", url: test.info().project.use.baseURL }]);
     await more(page);
   };
+}
+
+// Signed in as a member, with one of the cookbook's example answers.
+function member(example = "list") {
+  return (page) => signInAsMember(page, test.info().project.use.baseURL, example);
 }
 
 // The editor, signed in (faked), with the editor's test recipes in the index.

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { buildIndex, recipe } from "../helpers/build-index.mjs";
 
-const { checkRecipe, checkLinks, linkedFrom, indexEntry, patchIndex } = createRequire(import.meta.url)("../../assets/recipe-checks.js");
+const { checkRecipe, checkLinks, linkedFrom, indexEntry, patchIndex, linksOf, relinked } = createRequire(import.meta.url)("../../assets/recipe-checks.js");
 const vocab = JSON.parse(readFileSync(new URL("../../recipes/vocabulary.json", import.meta.url), "utf8"));
 
 // The build's messages for one recipe, without the "recipes/<slug>.json: " it adds.
@@ -192,5 +192,51 @@ describe("patchIndex", () => {
     patchIndex(before, "b", entryFor("b", banana));
     patchIndex(before, "c", null);
     assert.deepEqual(before, copy);
+  });
+});
+
+// Add to my cookbook copies a recipe with the ones it links to, renaming some
+// (worker/src/cookbook.ts): what links a recipe's ingredients make, and the
+// recipe with them renamed, flat or in groups.
+describe("a recipe's links", () => {
+  const grouped = {
+    title: "Lasagna",
+    ingredients: [
+      { qty: "1 lb", item: "Ragù", recipe: "ragu" },
+      "2 eggs",
+      { group: "For the sauce", items: [{ qty: "1 cup", item: "Stock", recipe: "stock" }, { qty: "2 tbsp", item: "Butter" }, { qty: "1 cup", item: "More stock", recipe: "stock" }] },
+    ],
+    steps: ["Layer it."],
+  };
+
+  test("linksOf: the recipes its ingredients link to, in order, each once", () => {
+    assert.deepEqual(linksOf(grouped), ["ragu", "stock"]);
+    assert.deepEqual(linksOf({ title: "Plain", ingredients: ["1 onion"] }), []);
+    // A recipe the checker hasn't seen yet may have any shape.
+    for (const odd of [{}, { ingredients: "1 onion" }, { ingredients: [null, 7, { items: "x" }, { recipe: 3 }] }]) assert.deepEqual(linksOf(odd), []);
+  });
+
+  test("linksOf agrees with the index entry's links", () => {
+    const r = { ...recipe({ title: "Lasagna" }), ingredients: grouped.ingredients };
+    assert.deepEqual(linksOf(r), [...new Set(indexEntry("lasagna", r, vocab).links.map((l) => l.recipe))]);
+  });
+
+  test("relinked: each link renamed, flat and in groups, everything else as it was", () => {
+    const to = { ragu: "ragu-2", stock: "stock-3" };
+    assert.deepEqual(relinked(grouped, (slug) => to[slug]), {
+      title: "Lasagna",
+      ingredients: [
+        { qty: "1 lb", item: "Ragù", recipe: "ragu-2" },
+        "2 eggs",
+        { group: "For the sauce", items: [{ qty: "1 cup", item: "Stock", recipe: "stock-3" }, { qty: "2 tbsp", item: "Butter" }, { qty: "1 cup", item: "More stock", recipe: "stock-3" }] },
+      ],
+      steps: ["Layer it."],
+    });
+  });
+
+  test("relinked doesn't change the recipe it's given", () => {
+    const before = structuredClone(grouped);
+    relinked(grouped, () => "elsewhere");
+    assert.deepEqual(grouped, before);
   });
 });

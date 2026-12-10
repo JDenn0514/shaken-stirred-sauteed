@@ -14,6 +14,8 @@ const PORT = Number(process.env.TEST_PORT) || 8123;
 // every worker (they inherit it) makes the same random recipes and the test
 // names match. Set RECIPE_SEED to run the same recipes again.
 process.env.RECIPE_SEED ||= String(Date.now() % 2 ** 31);
+// The same for tests/e2e/forget-laws.spec.mjs: FORGET_SEED runs the same storage again.
+process.env.FORGET_SEED ||= String(Date.now() % 2 ** 31);
 
 export default defineConfig({
   testDir: "tests/e2e",

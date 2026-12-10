@@ -18,5 +18,11 @@ declare const checks: {
   linkedFrom(index: IndexEntry[], slug: string): { slug: string; title: string; item: string }[];
   indexEntry(slug: string, recipe: Recipe, vocab: Vocabulary): IndexEntry;
   patchIndex(index: IndexEntry[], slug: string, entry: IndexEntry | null): IndexEntry[];
+  // The slugs of the recipes its ingredients link to, in order, each once.
+  linksOf(recipe: Recipe): string[];
+  // The recipe with each ingredient's link renamed by to(slug).
+  relinked(recipe: Recipe, to: (slug: string) => string): Recipe;
+  // recipes/index.json's order: by title, then by slug.
+  byTitle(a: IndexEntry, b: IndexEntry): number;
 };
 export default checks;

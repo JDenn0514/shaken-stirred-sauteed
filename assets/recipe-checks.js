@@ -9,6 +9,8 @@
 //   linkedFrom(index, slug)              → [{ slug, title, item }] that link to a recipe
 //   indexEntry(slug, recipe, vocab)      → the recipe's entry in index.json
 //   patchIndex(index, slug, entry|null)  → the index with that entry replaced, added or removed
+//   linksOf(recipe)                      → the slugs of the recipes its ingredients link to
+//   relinked(recipe, to)                 → the recipe with each link renamed by to(slug)
 //   allowedTags(vocab)                   → the vocabulary, read for checking
 //
 // vocab is recipes/vocabulary.json. Messages from checkRecipe don't name the
@@ -307,6 +309,20 @@
   }
 
 
+  // The recipes a recipe's ingredients link to (flat or in groups), in order,
+  // each once: the same as its index entry's links.
+  function linksOf(r) {
+    return [...new Set(flatten(r?.ingredients).filter((i) => typeof i?.recipe === "string").map((i) => i.recipe))];
+  }
+
+  // A copy of the recipe with each ingredient's link renamed by to(slug), flat
+  // or in groups; the recipe given isn't changed.
+  function relinked(r, to) {
+    if (!Array.isArray(r.ingredients)) return r;
+    const one = (i) => (typeof i?.recipe === "string" ? { ...i, recipe: to(i.recipe) } : i);
+    return { ...r, ingredients: r.ingredients.map((e) => (e && Array.isArray(e.items) ? { ...e, items: e.items.map(one) } : one(e))) };
+  }
+
   // A new index with this recipe's entry replaced or added (or removed, for
   // null), sorted by title as the build sorts it. The index given isn't changed.
   function patchIndex(index, slug, entry) {
@@ -314,7 +330,7 @@
     return (entry ? [...rest, entry] : rest).sort(byTitle);
   }
 
-  const api = { checkRecipe, checkLinks, linkedFrom, indexEntry, patchIndex, allowedTags, byTitle };
+  const api = { checkRecipe, checkLinks, linkedFrom, indexEntry, patchIndex, linksOf, relinked, allowedTags, byTitle };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SSSChecks = api;
 })(this);

@@ -1,6 +1,6 @@
-// Only the GitHub accounts in ALLOWED_GITHUB_IDS (wrangler.jsonc) can sign in:
-// today just the site's owner, until the multi-user project opens it up
-// (docs/specs/multi-user-security.md). Anyone else is turned away at GitHub's
+// Only the GitHub accounts in ALLOWED_GITHUB_IDS (wrangler.jsonc) can sign in
+// with GitHub: the site's owner. Members sign in with Google instead
+// (google-sign-in.test.ts). Anyone else is turned away at GitHub's
 // way back, with nothing of theirs kept, and a session from before the list
 // changed stops working, its rows deleted.
 import { env } from "cloudflare:test";
@@ -22,7 +22,8 @@ describe("an account that isn't on the list", () => {
     expect(back.status).toBe(302);
     const to = new URL(back.headers.get("Location")!, SITE);
     expect(to.pathname).toBe("/api/auth/error");
-    expect(to.searchParams.get("error")).toBe("not_open_yet");
+    expect(to.searchParams.get("error")).toBe("invite_only");
+    expect(to.searchParams.get("error_description")).toBe("This site is invite-only for now.");
     expect(sessionCookie(back)?.value || "").toBe("");
     expect(b.jar.has("signed-in")).toBe(false);
     expect([...b.jar.keys()].some((k) => k.endsWith("session_token"))).toBe(false);
@@ -62,7 +63,7 @@ describe("an account taken off the list", () => {
     const cookie = [...b.jar].map(([k, v]) => `${k}=${v}`).join("; ");
     const res = await worker.fetch(new Request(`${SITE}/api/me`, { headers: { Cookie: cookie } }), { ...env, ALLOWED_GITHUB_IDS: "1" });
     expect(res.status).toBe(401);
-    expect((await res.json<any>()).error).toMatch(/only open to its owner/i);
+    expect((await res.json<any>()).error).toBe("This site is invite-only for now.");
     expect(await rowsFor("former@example.com")).toEqual(NONE);
   });
 });

@@ -72,7 +72,8 @@ window.SSSCook = (() => {
   // Timers are shared by every recipe (several are often one meal), saved with
   // the time they end so they stay right through reloads:
   // [{ id, slug, title, step, cue, ends, left, total }]; a paused timer has
-  // ends null and the time it had left in "left".
+  // ends null and the time it had left in "left". `slug` is the recipe's id:
+  // "mine:<slug>" for a member's recipe (SSS.cookbookId).
   const TIMERS = "sss:timers";
   const loadTimers = () => { try { return JSON.parse(localStorage.getItem(TIMERS)) || []; } catch { return []; } };
   const saveTimers = (t) => { try { localStorage.setItem(TIMERS, JSON.stringify(t)); } catch {} };
@@ -264,7 +265,7 @@ window.SSSCook = (() => {
         box.innerHTML = timers.map((t) => {
           const here = t.slug === slug, st = state(t);
           const name = here ? `Step ${shownNumber(t.step)}` : `${t.title}, step ${t.step + 1}`;
-          const where = here ? esc(name) : `<a href="recipe.html?r=${encodeURIComponent(t.slug)}#cook">${esc(t.title)}</a> · step ${t.step + 1}`;
+          const where = here ? esc(name) : `<a href="${esc(window.SSS.recipeHref(t.slug))}#cook">${esc(t.title)}</a> · step ${t.step + 1}`;
           const actions = st === "ringing"
             ? `<button class="btn" type="button" data-timer="${esc(t.id)}" data-how="more">+2 min</button><button class="btn" type="button" data-timer="${esc(t.id)}" data-how="stop">Stop</button>`
             : `<button class="btn" type="button" data-timer="${esc(t.id)}" data-how="${st === "paused" ? "resume" : "pause"}">${st === "paused" ? "Resume" : "Pause"}</button>`
@@ -344,7 +345,8 @@ window.SSSCook = (() => {
     };
   }
 
-  // A recipe's saved progress ("sss:progress:<slug>"), kept only while the
+  // A recipe's saved progress ("sss:progress:<id>", where a member's recipe's
+  // id is "mine:<slug>": SSS.cookbookId), kept only while the
   // recipe's ingredients and steps are the same shape as when it was saved
   // (progress is saved by position). Used by the recipe page and the menu.
   function progressFor(r, slug) {

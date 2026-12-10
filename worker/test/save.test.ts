@@ -8,8 +8,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import checks, { type IndexEntry, type Recipe } from "../../assets/recipe-checks.js";
 import vocab from "../../recipes/vocabulary.json";
 import { formatRecipe } from "../src/format.ts";
+import { COOKBOOK_ACTIONS } from "../src/cookbook.ts";
 import worker from "../src/index.ts";
-import { type Browser, SITE, browser, signIn } from "./browser.ts";
+import { type Browser, SITE, browser, invite, newDay, signIn, signInWithGoogle } from "./browser.ts";
 
 const { indexEntry, patchIndex } = checks;
 const fake = (path: string, init?: RequestInit) => fetch(`https://fake-github.test${path}`, init);
@@ -451,6 +452,26 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
     }), opts);
   });
 
+  // A member (Google, invited) never reaches the owner's saving at all, and
+  // saving to, deleting from or adding to their own cookbook never touches
+  // main either.
+  it("a member never changes main, whatever they send", async () => {
+    await invite("save-member@example.com");
+    const { b: member } = await signInWithGoogle("saveMember");
+    const theirs = fc.record({ to: fc.constantFrom(...COOKBOOK_ACTIONS.map((action) => `/api/cookbook/${action}`)), version: fc.option(fc.integer({ min: 1, max: 2 }), { nil: undefined }) });
+    await fc.assert(fc.asyncProperty(change, fc.option(theirs, { nil: undefined }), async (c, cookbook) => {
+      // A new day each time, so each save gets as far as it can.
+      await newDay();
+      const before = (await repo()).main;
+      const body = await bodyOf(c);
+      const res = cookbook
+        ? await send(cookbook.to, { slug: body.slug, recipe: "recipe" in body ? body.recipe : undefined, version: cookbook.version }, member)
+        : await send(c.path, body, member);
+      if (!cookbook) expect(res.status, `${c.path} ${JSON.stringify(c)}`).toBe(404);
+      expect((await repo()).main).toBe(before);
+    }), opts);
+  });
+
   // A recipe whose fields are any JSON at all: wrong types, nesting, nulls.
   const anyRecipe = fc.record({
     title: fc.jsonValue(), category: fc.oneof(fc.constant("cooking"), fc.jsonValue()),
@@ -464,6 +485,38 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
       const res = await send("/api/save", { slug, recipe: r });
       expect(res.status, `save ${JSON.stringify(r)}`).not.toBe(500);
       expect(res.status, "still signed in").not.toBe(401);
+    }), opts);
+  });
+
+  // The invite list (src/invites.ts) changes only by the owner, and only from
+  // the site's own pages: adding or taking off any address, theirs included.
+  const invitesNow = async () => (await env.DB.prepare(`select * from "invite" order by "email"`).all()).results;
+  const inviteChange = fc.record({
+    path: fc.constantFrom("/api/invites/add", "/api/invites/remove"),
+    email: fc.oneof(fc.constantFrom("save-member@example.com", "Save-Member@Example.com", "someone-new@example.com"), fc.emailAddress()),
+    confirmed: fc.boolean(),
+  }).map(({ path, email, confirmed }) => ({ path, body: { email, confirm: confirmed ? email : undefined } }));
+
+  // On the invite list, whether or not the law above put them there.
+  const invited = () => env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('save-member@example.com', ?)`).bind(new Date().toISOString()).run();
+  it("a member never changes the invite list, whatever they send", async () => {
+    await invited();
+    const { b: member } = await signInWithGoogle("saveMember");
+    await fc.assert(fc.asyncProperty(inviteChange, async ({ path, body }) => {
+      const before = await invitesNow();
+      const res = await send(path, body, member);
+      expect(res.status, `${path} ${JSON.stringify(body)}`).toBe(404);
+      expect(await invitesNow()).toEqual(before);
+    }), opts);
+  });
+
+  it("the owner's changes to the invite list only count from the site's own pages", async () => {
+    await invited();
+    await fc.assert(fc.asyncProperty(inviteChange, elsewhere, async ({ path, body }, origin) => {
+      const before = await invitesNow();
+      const res = await b.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
+      expect(res.status, `${path} from "${origin}"`).toBe(403);
+      expect(await invitesNow()).toEqual(before);
     }), opts);
   });
 

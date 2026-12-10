@@ -1161,6 +1161,34 @@ body.cooking > .site-header, body.cooking > main { display: none; }
 .nav-count { min-width: 20px; padding: 2px 6px; border-radius: 10px; background: var(--lime); color: var(--on-lime); font-size: .72rem; letter-spacing: 0; text-align: center; }
 body.cooking > .site-nav { display: none; }
 
+/* A page of plain reading (privacy.html): short lines, room between sections. */
+.prose { max-width: 40em; padding-top: 28px; line-height: 1.55; }
+.prose .lede { color: var(--muted); font-size: 1.1rem; margin: 8px 0 0; }
+.prose h2 { margin: 32px 0 8px; }
+.prose p, .prose ul { margin: 0 0 12px; }
+.prose li + li { margin-top: 6px; }
+
+/* The Account page (account.html): Download my cookbook, and Delete my
+   account's typed phrase. Its button is outlined in the error colour, so it
+   doesn't read as the way forward. The owner's invite list: one row an
+   address, with whether they've signed in and a Remove that opens its typed
+   confirmation under it. */
+.account-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 12px; }
+.account-form label { font-weight: 600; }
+.account-form input { width: 100%; max-width: 20em; font: inherit; padding: 8px 10px; border: 1.5px solid var(--rule-strong); border-radius: var(--radius-ctl); background: var(--bg); color: var(--text); }
+.prose .invite-list { list-style: none; padding: 0; margin: 12px 0; border-top: var(--rule) solid var(--border); }
+.prose .invite-list li { margin: 0; padding: 10px 0; border-bottom: var(--rule) solid var(--border); }
+.invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.invite-email { font-weight: 600; overflow-wrap: anywhere; }
+.invite-status { color: var(--muted); font-size: .92rem; flex: 1; }
+.invite-done:empty { display: none; }
+.invite-done:focus { outline: none; }
+.btn.account-danger { border: 2px solid var(--error); color: var(--error); }
+.btn.account-danger:hover { background: var(--error-wash); }
+.account-problem { color: var(--error); font-weight: 600; }
+.account-problem:empty { display: none; }
+#account-deleted h2:focus { outline: none; }
+
 /* The footer: a quiet "Sign in" / "Sign out" at the bottom of every page. */
 .site-footer {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px;
@@ -1805,3 +1833,27 @@ body.cooking > .site-footer { display: none; }
 body:has(main.edit) .brand { max-width: 1048px; }
 body:has(main.edit.edit-wide) .brand { max-width: 1088px; }
 body:has(main.edit.edit-railed) .brand { max-width: 1432px; }
+
+/* Whose recipes: a member's switch between their cookbook and Jacob's
+   (recipes.html and the welcome page, assets/recipe-source.mjs). */
+.whose {
+  display: inline-flex; gap: 2px; padding: 3px; margin: 4px 0 12px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+}
+.whose a {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px;
+  border-radius: 999px; color: var(--text); text-decoration: none;
+  font-weight: 600; font-size: .95rem;
+}
+.whose a[aria-current="page"] { background: var(--text); color: var(--bg); }
+.whose a:not([aria-current]):hover { background: var(--surface-2); }
+.welcome .whose { margin: 0 0 14px; }
+.welcome .empty { padding: 8px 0 20px; text-align: left; }
+.whose-note { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }
+/* Add to my cookbook, beside Start on one of Jacob's recipes for a member
+   (assets/recipe.js), and what it says once tapped. */
+.cookbook-copy .btn { min-height: 46px; padding: 0 18px; }
+.cookbook-in { display: inline-flex; align-items: center; text-decoration: none; color: var(--text); }
+.cookbook-note { margin: 0 0 10px; color: var(--muted); }
+.cookbook-note:empty { margin: 0; }
+@media print { .cookbook-copy, .cookbook-note { display: none; } }

@@ -32,6 +32,14 @@ _Avoid_: fork, saved recipe, bookmark
 
 ## Access
 
+**Account page**:
+Where a member downloads their cookbook or deletes their account, and where the owner keeps the invite list (account.html). An account is who someone signs in as, never their recipes: that's the cookbook.
+_Avoid_: profile, settings
+
 **Invite list**:
-The email addresses allowed to become members by signing in with Google.
+The email addresses allowed to become members by signing in with Google. The owner keeps it on the Account page; taking an address off deletes everything of the member who signed in with it.
 _Avoid_: allowlist, waitlist
+
+**Limit**:
+How much one member may use: recipes kept, and saves and web pages got each UTC day. The owner has none.
+_Avoid_: quota, rate limit, allowance (Cloudflare's daily allowance is the free plan's, shared by everyone)
