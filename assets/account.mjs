@@ -12,6 +12,30 @@ const show = (id) => {
 // A refusal's message from the Worker, or `fallback` when it sent none.
 const messageOf = async (res, fallback) => (await res.json().catch(() => null))?.error || fallback;
 
+// Asks the Worker at `path`: a GET, or a POST of `send` as JSON, with `button`
+// disabled meanwhile. Comes back with { body }, the answer's JSON, when it's
+// one `expected` accepts. Otherwise `problem` says what went wrong (the
+// Worker's own message for a refusal, `failed` for anything else, a Wi-Fi
+// sign-in page say) and null comes back.
+async function ask(path, { send, button, problem, failed, expected = () => true }) {
+  problem.textContent = "";
+  button.disabled = true;
+  let res, body;
+  try {
+    res = await fetch(path, send === undefined
+      ? { cache: "no-store" }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(send) });
+    if (res.ok) body = await res.json().catch(() => undefined);
+  } catch {
+    res = null;
+  } finally {
+    button.disabled = false;
+  }
+  if (res?.ok && expected(body)) return { body };
+  problem.textContent = res && !res.ok ? await messageOf(res, failed) : failed;
+  return null;
+}
+
 // Signed out, or found to be: a session that ran out (/api/me's 401) clears
 // the sign-in cookie, and that's no fault of the connection.
 const hinted = () => /(?:^|;\s*)signed-in=1(?:;|$)/.test(document.cookie);
@@ -26,24 +50,15 @@ else {
 // out to be read.
 const DOWNLOAD_FAILED = "Couldn't download your cookbook. Check your connection and try again.";
 $("download").addEventListener("click", async (e) => {
-  const button = e.currentTarget;
-  const problem = $("download-problem");
-  problem.textContent = "";
-  button.disabled = true;
-  let res, recipes;
-  try {
-    res = await fetch("/api/account/download", { cache: "no-store" });
-    // Anything but the cookbook (a Wi-Fi sign-in page, say) is a failure too.
-    if (res.ok) recipes = await res.json();
-  } catch {
-    res = null;
-  } finally {
-    button.disabled = false;
-  }
-  if (!res?.ok || !recipes || typeof recipes !== "object") {
-    problem.textContent = res && !res.ok ? await messageOf(res, DOWNLOAD_FAILED) : DOWNLOAD_FAILED;
-    return;
-  }
+  const answer = await ask("/api/account/download", {
+    button: e.currentTarget,
+    problem: $("download-problem"),
+    failed: DOWNLOAD_FAILED,
+    // Anything but the cookbook is a failure too.
+    expected: (recipes) => Boolean(recipes) && typeof recipes === "object",
+  });
+  if (!answer) return;
+  const recipes = answer.body;
   const url = URL.createObjectURL(new Blob([JSON.stringify(recipes, null, 2) + "\n"], { type: "application/json" }));
   const link = Object.assign(document.createElement("a"), { href: url, download: "my-cookbook.json" });
   document.body.append(link);
@@ -58,25 +73,13 @@ $("download").addEventListener("click", async (e) => {
 const DELETE_FAILED = "Couldn't delete your account. Check your connection and try again.";
 $("delete-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const problem = $("delete-problem");
-  const button = e.target.querySelector("button");
-  problem.textContent = "";
-  button.disabled = true;
-  let res;
-  try {
-    res = await fetch("/api/account/delete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: $("delete-confirm").value }),
-    });
-  } catch {
-    res = null;
-  }
-  if (!res?.ok) {
-    problem.textContent = res ? await messageOf(res, DELETE_FAILED) : DELETE_FAILED;
-    button.disabled = false;
-    return;
-  }
+  const answer = await ask("/api/account/delete", {
+    send: { confirm: $("delete-confirm").value },
+    button: e.target.querySelector("button"),
+    problem: $("delete-problem"),
+    failed: DELETE_FAILED,
+  });
+  if (!answer) return;
   forgetDevice();
   show("account-deleted");
   document.querySelector("#account-deleted h2").focus();
@@ -157,32 +160,19 @@ function done(message) {
 // drawn here. What went wrong goes in `problem`, and null comes back.
 const CHANGE_FAILED = "Couldn't change the invite list. Check your connection and try again.";
 async function changeInvites(action, request, problem, button) {
-  problem.textContent = "";
   $("invite-done").textContent = "";
-  button.disabled = true;
-  let res, body;
-  try {
-    res = await fetch(`/api/invites/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request) });
-    if (res.ok) body = await res.json();
-  } catch {
-    res = null;
-  } finally {
-    button.disabled = false;
-  }
-  if (!Array.isArray(body?.invites)) {
-    problem.textContent = res && !res.ok ? await messageOf(res, CHANGE_FAILED) : CHANGE_FAILED;
-    return null;
-  }
-  drawInvites(body.invites);
-  return body;
+  const answer = await ask(`/api/invites/${action}`, { send: request, button, problem, failed: CHANGE_FAILED, expected: (body) => Array.isArray(body?.invites) });
+  if (!answer) return null;
+  drawInvites(answer.body.invites);
+  return answer.body;
 }
 
 $("invite-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = $("invite-email");
-  const typed = input.value;
-  const body = await changeInvites("add", { email: typed }, $("invite-problem"), e.target.querySelector("button"));
+  // The Worker answers with the address as it keeps it ({ invited, invites }).
+  const body = await changeInvites("add", { email: input.value }, $("invite-problem"), e.target.querySelector("button"));
   if (!body) return;
   input.value = "";
-  done(`Invited ${typed.trim().toLowerCase()}. They can sign in with Google now.`);
+  done(`Invited ${body.invited}. They can sign in with Google now.`);
 });

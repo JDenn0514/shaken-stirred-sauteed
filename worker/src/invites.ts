@@ -27,10 +27,11 @@ export async function listInvites(env: Env): Promise<{ invites: Invite[] }> {
   return { invites: results.map(({ email, invitedAt, signedIn }) => ({ email, invitedAt, signedIn: signedIn === 1 })) };
 }
 
-// Puts an address on the list. One already there keeps its invite as it was.
-export async function addInvite(env: Env, email: string) {
+// Puts an address on the list, and answers with it as kept and the new list.
+// One already there keeps its invite as it was.
+export async function addInvite(env: Env, email: string): Promise<{ invited: string; invites: Invite[] }> {
   await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values (?, ?)`).bind(email, new Date().toISOString()).run();
-  return listInvites(env);
+  return { invited: email, ...(await listInvites(env)) };
 }
 
 // Takes an address off the list and deletes everything of the member who

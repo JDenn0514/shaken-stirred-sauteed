@@ -57,11 +57,12 @@ describe("GET /api/invites", () => {
 });
 
 describe("POST /api/invites/add", () => {
-  it("puts the address on the list in lower case, and answers with the list", async () => {
+  it("puts the address on the list in lower case, and answers with it as kept and the list", async () => {
     const { b } = await signIn("jacob");
     const res = await send(b, "/api/invites/add", { email: "  Invitee@Example.COM " });
     expect(res.status).toBe(200);
-    const { invites } = await res.json<{ invites: Invite[] }>();
+    const { invited, invites } = await res.json<{ invited: string; invites: Invite[] }>();
+    expect(invited).toBe("invitee@example.com");
     expect(invites.map((i) => i.email)).toEqual(["invitee@example.com"]);
     expect(await inviteRow("invitee@example.com")).not.toBeNull();
     // And they can sign in.
@@ -75,7 +76,9 @@ describe("POST /api/invites/add", () => {
     const first = await inviteRow("invitee@example.com");
     const res = await send(b, "/api/invites/add", { email: "INVITEE@example.com" });
     expect(res.status).toBe(200);
-    expect((await res.json<{ invites: Invite[] }>()).invites.map((i) => i.email)).toEqual(["invitee@example.com"]);
+    const { invited, invites } = await res.json<{ invited: string; invites: Invite[] }>();
+    expect(invited).toBe("invitee@example.com");
+    expect(invites.map((i) => i.email)).toEqual(["invitee@example.com"]);
     expect(await inviteRow("invitee@example.com")).toEqual(first);
   });
 

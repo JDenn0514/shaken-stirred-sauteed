@@ -19,7 +19,7 @@
 //   POST /api/account/delete        { confirm: "delete my account" }: Delete my account, everything of mine, and sign out
 // The owner's own, which answer a member 404: the invite list (src/invites.ts):
 //   GET  /api/invites               who's invited, newest first, and whether each has signed in
-//   POST /api/invites/add           { email }: invite an address (one already there stays as it was)
+//   POST /api/invites/add           { email }: invite an address (one already there stays as it was), answering { invited, invites }
 //   POST /api/invites/remove        { email, confirm }: take it off, with everything of theirs (confirm: the address again)
 // For the owner and members (a member's counted against their daily limit, src/limits.ts):
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)

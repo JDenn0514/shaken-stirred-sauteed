@@ -1422,6 +1422,7 @@
     },
     "status": 200,
     "body": {
+      "invited": "robin@example.com",
       "invites": [
         {
           "email": "robin@example.com",
