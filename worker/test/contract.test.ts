@@ -9,11 +9,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import contract from "../../tests/contract/cookbook.json";
 import { browser, publicRecipes, putRecipes, signIn, signInWithGoogle } from "./browser.ts";
 
-type Example = { request: string; as?: "owner" | "member"; at?: string; recipes?: Record<string, { title: string }>; copies?: Record<string, string>; public?: Record<string, unknown>; used?: Record<string, number>; send?: unknown; status: number; body: unknown };
+type Example = { request: string; as?: "owner" | "member"; at?: string; recipes?: Record<string, { title: string }>; copies?: Record<string, string>; public?: Record<string, unknown>; used?: Record<string, number>; invites?: { email: string; invitedAt: string }[]; send?: unknown; status: number; body: unknown };
 const examples = Object.entries(contract).filter(([name]) => !name.startsWith("_")) as [string, Example][];
 
+// The member the examples answer: the fake Google's person "contract"
+// (fake-google.ts) and their address, which the owner's examples use for an
+// invite whose member has signed in.
+const MEMBER = { google: "contract", email: "contract@example.com" };
+
 describe("the cookbook's example answers", () => {
-  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "open-linked", "missing", "save", "saved-again", "changed", "problems", "delete", "linked", "limit", "copied", "add", "added-already", "download", "not-deleted", "deleted"]));
+  it("are all checked here", () => expect(examples.map(([name]) => name)).toEqual(["list", "empty", "owner", "open", "open-linked", "missing", "save", "saved-again", "changed", "problems", "delete", "linked", "limit", "copied", "add", "added-already", "download", "not-deleted", "deleted", "invites", "invite", "not-an-address", "uninvite", "not-uninvited"]));
   afterEach(() => vi.useRealTimers());
 
   for (const [name, example] of examples) {
@@ -24,13 +29,23 @@ describe("the cookbook's example answers", () => {
         vi.setSystemTime(new Date(example.at));
       }
       let b = browser();
-      if (example.as === "owner") ({ b } = await signIn("jacob"));
-      else {
+      if (example.as === "owner") {
+        ({ b } = await signIn("jacob"));
+        // The invite list as the example has it. The member has signed in, so
+        // their address has a user.
+        if (example.invites) {
+          await env.DB.prepare(`delete from "invite"`).run();
+          for (const { email, invitedAt } of example.invites) {
+            await env.DB.prepare(`insert into "invite" ("email", "invitedAt") values (?, ?)`).bind(email, invitedAt).run();
+            if (email === MEMBER.email) await signInWithGoogle(MEMBER.google);
+          }
+        }
+      } else {
         // Each example starts from its own empty cookbook.
         await env.DB.batch([env.DB.prepare(`delete from "recipe"`), env.DB.prepare(`delete from "usage"`)]);
-        await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('contract@example.com', ?)`).bind(new Date().toISOString()).run();
-        ({ b } = await signInWithGoogle("contract"));
-        const id = await putRecipes("contract@example.com", example.recipes ?? {});
+        await env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values (?, ?)`).bind(MEMBER.email, new Date().toISOString()).run();
+        ({ b } = await signInWithGoogle(MEMBER.google));
+        const id = await putRecipes(MEMBER.email, example.recipes ?? {});
         for (const [slug, from] of Object.entries(example.copies ?? {})) {
           await env.DB.prepare(`update "recipe" set "copiedFrom" = ? where "userId" = ? and "slug" = ?`).bind(from, id, slug).run();
         }

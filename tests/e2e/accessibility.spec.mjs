@@ -85,7 +85,7 @@ const PAGES = [
   }],
   ["privacy page", "privacy.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy")],
   // The Account page (tests/e2e/account.spec.mjs): a member's buttons, a wrong
-  // phrase's message, the account deleted, the owner's note, and signed out.
+  // phrase's message, the account deleted, the owner's invite list, and signed out.
   ["account page, a member", "account.html", (page) => expect(page.getByRole("button", { name: "Delete my account" })).toBeVisible(), null, member()],
   ["account page, a member who typed the wrong phrase", "account.html", async (page) => {
     await page.route("**/api/account/delete", (route) => route.fulfill({ status: COOKBOOK["not-deleted"].status, json: COOKBOOK["not-deleted"].body }));
@@ -99,7 +99,22 @@ const PAGES = [
     await page.getByRole("button", { name: "Delete my account" }).click();
     await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
   }, null, member()],
-  ["account page, the owner", "account.html", (page) => expect(page.getByText("Your recipes are the site's public ones")).toBeVisible(), null, (page) => signIn(page, test.info().project.use.baseURL)],
+  // The owner's: the invite list, a Remove's typed confirmation open with the
+  // Worker's message for the wrong address, and an invite refused.
+  ["account page, the owner", "account.html", (page) => expect(page.getByRole("list", { name: "Invited" }).getByRole("listitem")).toHaveCount(2), null, (page) => signIn(page, test.info().project.use.baseURL)],
+  ["account page, the owner taking someone off the list", "account.html", async (page) => {
+    await page.route("**/api/invites/remove", (route) => route.fulfill({ status: COOKBOOK["not-uninvited"].status, json: COOKBOOK["not-uninvited"].body }));
+    await page.getByRole("button", { name: "Remove sam@example.com" }).click();
+    await page.getByLabel("Type sam@example.com to confirm").fill("sam");
+    await page.getByRole("button", { name: "Take sam@example.com off the list" }).click();
+    await expect(page.getByText(COOKBOOK["not-uninvited"].body.error)).toBeVisible();
+  }, null, (page) => signIn(page, test.info().project.use.baseURL)],
+  ["account page, the owner's invite refused", "account.html", async (page) => {
+    await page.route("**/api/invites/add", (route) => route.fulfill({ status: COOKBOOK["not-an-address"].status, json: COOKBOOK["not-an-address"].body }));
+    await page.getByLabel("Email address to invite").fill("robin");
+    await page.getByRole("button", { name: "Invite", exact: true }).click();
+    await expect(page.getByText(COOKBOOK["not-an-address"].body.error)).toBeVisible();
+  }, null, (page) => signIn(page, test.info().project.use.baseURL)],
   ["account page, signed out", "account.html", (page) => expect(page.getByText("Sign in to see your account.")).toBeVisible()],
   ["menu page, empty", "menu.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Let's make something")],
   ["menu page, searching", "menu.html?q=lemon", (page) => expect(page.getByRole("button", { name: "+ Add" })).toBeVisible()],

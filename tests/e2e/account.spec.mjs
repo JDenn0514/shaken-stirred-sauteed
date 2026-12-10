@@ -125,3 +125,114 @@ test("Delete my account says so when it can't, and keeps everything", async ({ p
   await expect(footer(page).getByRole("button", { name: "Sign out" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("sss:lineup"))).not.toBeNull();
 });
+
+test("Delete my account says so when what comes back isn't the Worker's answer, and keeps everything", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  // A Wi-Fi sign-in page answers 200 too, but nothing was deleted.
+  await page.route("**/api/account/delete", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>Sign in to the Wi-Fi</p>" }));
+  await page.goto("account.html");
+  await page.evaluate(() => localStorage.setItem("sss:lineup", JSON.stringify({ dishes: [{ slug: "daiquiri" }] })));
+  await page.getByLabel("Type “delete my account” to confirm").fill("delete my account");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page.getByText("Couldn't delete your account. Check your connection and try again.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your account is deleted" })).toBeHidden();
+  await expect(footer(page).getByRole("button", { name: "Sign out" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("sss:lineup"))).not.toBeNull();
+});
+
+// The owner's invite list (docs/specs/multi-user-design.md, "Invites"),
+// answered with the Worker's examples: "invites" lists sam@example.com, who
+// hasn't signed in, and contract@example.com, who has.
+const invites = (page) => page.getByRole("list", { name: "Invited" });
+
+// What the invite list's changes send, answered as the example `name` says.
+function inviteAnswers(page, path, name) {
+  const sent = [];
+  page.route(`**/api/invites/${path}`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: COOKBOOK[name].status, json: COOKBOOK[name].body });
+  });
+  return sent;
+}
+
+test("a member doesn't see the invite list", async ({ page, baseURL }) => {
+  await signInAsMember(page, baseURL);
+  await page.goto("account.html");
+  await expect(page.getByRole("button", { name: "Delete my account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Invites" })).toBeHidden();
+  await expect(page.getByLabel("Email address to invite")).toBeHidden();
+});
+
+test("the owner sees who's invited and whether they've signed in", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  await page.goto("account.html");
+  await expect(page.getByRole("heading", { name: "Invites" })).toBeVisible();
+  await expect(invites(page).getByRole("listitem")).toHaveText([/sam@example\.com\s*Hasn't signed in yet/, /contract@example\.com\s*Signed in/]);
+});
+
+test("the invite list says so when it can't load", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  await page.route("**/api/invites", (route) => route.abort("internetdisconnected"));
+  await page.goto("account.html");
+  await expect(page.getByText("Couldn't load the invite list. Check your connection and reload the page.")).toBeVisible();
+});
+
+test("Invite puts an address on the list", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  const sent = inviteAnswers(page, "add", "invite");
+  await page.goto("account.html");
+  await page.getByLabel("Email address to invite").fill("Robin@Example.com");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByText("Invited robin@example.com. They can sign in with Google now.")).toBeVisible();
+  expect(sent).toEqual([{ email: "Robin@Example.com" }]);
+  await expect(invites(page).getByRole("listitem")).toHaveText([/robin@example\.com/, /sam@example\.com/]);
+  await expect(page.getByLabel("Email address to invite")).toHaveValue("");
+});
+
+test("Invite says so when what comes back doesn't name who was invited", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  await page.route("**/api/invites/add", (route) => route.fulfill({ status: 200, json: { invites: COOKBOOK.invite.body.invites } }));
+  await page.goto("account.html");
+  await page.getByLabel("Email address to invite").fill("robin@example.com");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByText("Couldn't change the invite list. Check your connection and try again.")).toBeVisible();
+  await expect(page.getByText(/Invited/)).toHaveCount(0);
+});
+
+test("Invite shows the Worker's message for something that isn't an address", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  inviteAnswers(page, "add", "not-an-address");
+  await page.goto("account.html");
+  await page.getByLabel("Email address to invite").fill("robin");
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  await expect(page.getByText(COOKBOOK["not-an-address"].body.error)).toBeVisible();
+  await expect(page.getByLabel("Email address to invite")).toHaveValue("robin");
+});
+
+test("Remove, confirmed by typing their address, says it deletes their recipes and takes them off", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  const sent = inviteAnswers(page, "remove", "uninvite");
+  await page.goto("account.html");
+  const remove = page.getByRole("button", { name: "Remove contract@example.com" });
+  await expect(remove).toHaveAttribute("aria-expanded", "false");
+  await remove.click();
+  await expect(remove).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("This deletes their account and every recipe in their cookbook")).toBeVisible();
+  await page.getByLabel("Type contract@example.com to confirm").fill("contract@example.com");
+  await page.getByRole("button", { name: "Take contract@example.com off the list" }).click();
+  await expect(page.getByText("contract@example.com is off the list, and everything of theirs is deleted.")).toBeVisible();
+  expect(sent).toEqual([{ email: "contract@example.com", confirm: "contract@example.com" }]);
+  await expect(invites(page).getByRole("listitem")).toHaveText([/sam@example\.com/]);
+});
+
+test("Remove with the wrong address typed shows the Worker's message, and keeps them", async ({ page, baseURL }) => {
+  await signIn(page, baseURL);
+  const sent = inviteAnswers(page, "remove", "not-uninvited");
+  await page.goto("account.html");
+  await page.getByRole("button", { name: "Remove sam@example.com" }).click();
+  await page.getByLabel("Type sam@example.com to confirm").fill("sam");
+  await page.getByRole("button", { name: "Take sam@example.com off the list" }).click();
+  await expect(page.getByText(COOKBOOK["not-uninvited"].body.error)).toBeVisible();
+  expect(sent).toEqual([{ email: "sam@example.com", confirm: "sam" }]);
+  await expect(invites(page).getByRole("listitem")).toHaveCount(2);
+});
