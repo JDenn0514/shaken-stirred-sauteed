@@ -78,6 +78,8 @@ $("delete-form").addEventListener("submit", async (e) => {
     button: e.target.querySelector("button"),
     problem: $("delete-problem"),
     failed: DELETE_FAILED,
+    // A Wi-Fi sign-in page answers 200 too, and deleted nothing.
+    expected: (body) => body?.deleted === true,
   });
   if (!answer) return;
   forgetDevice();
@@ -157,11 +159,16 @@ function done(message) {
 }
 
 // Invites or takes off an address; the Worker answers with the new list,
-// drawn here. What went wrong goes in `problem`, and null comes back.
+// drawn here (and, for an invite, the address as kept). What went wrong goes
+// in `problem`, and null comes back.
 const CHANGE_FAILED = "Couldn't change the invite list. Check your connection and try again.";
+const answers = {
+  add: (body) => Array.isArray(body?.invites) && typeof body.invited === "string",
+  remove: (body) => Array.isArray(body?.invites),
+};
 async function changeInvites(action, request, problem, button) {
   $("invite-done").textContent = "";
-  const answer = await ask(`/api/invites/${action}`, { send: request, button, problem, failed: CHANGE_FAILED, expected: (body) => Array.isArray(body?.invites) });
+  const answer = await ask(`/api/invites/${action}`, { send: request, button, problem, failed: CHANGE_FAILED, expected: answers[action] });
   if (!answer) return null;
   drawInvites(answer.body.invites);
   return answer.body;
