@@ -488,6 +488,38 @@ describe(`who can change main: laws (seed ${seed})`, { timeout: 30_000 }, () => 
     }), opts);
   });
 
+  // The invite list (src/invites.ts) changes only by the owner, and only from
+  // the site's own pages: adding or taking off any address, theirs included.
+  const invitesNow = async () => (await env.DB.prepare(`select * from "invite" order by "email"`).all()).results;
+  const inviteChange = fc.record({
+    path: fc.constantFrom("/api/invites/add", "/api/invites/remove"),
+    email: fc.oneof(fc.constantFrom("save-member@example.com", "Save-Member@Example.com", "someone-new@example.com"), fc.emailAddress()),
+    confirmed: fc.boolean(),
+  }).map(({ path, email, confirmed }) => ({ path, body: { email, confirm: confirmed ? email : undefined } }));
+
+  // On the invite list, whether or not the law above put them there.
+  const invited = () => env.DB.prepare(`insert or ignore into "invite" ("email", "invitedAt") values ('save-member@example.com', ?)`).bind(new Date().toISOString()).run();
+  it("a member never changes the invite list, whatever they send", async () => {
+    await invited();
+    const { b: member } = await signInWithGoogle("saveMember");
+    await fc.assert(fc.asyncProperty(inviteChange, async ({ path, body }) => {
+      const before = await invitesNow();
+      const res = await send(path, body, member);
+      expect(res.status, `${path} ${JSON.stringify(body)}`).toBe(404);
+      expect(await invitesNow()).toEqual(before);
+    }), opts);
+  });
+
+  it("the owner's changes to the invite list only count from the site's own pages", async () => {
+    await invited();
+    await fc.assert(fc.asyncProperty(inviteChange, elsewhere, async ({ path, body }, origin) => {
+      const before = await invitesNow();
+      const res = await b.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body) });
+      expect(res.status, `${path} from "${origin}"`).toBe(403);
+      expect(await invitesNow()).toEqual(before);
+    }), opts);
+  });
+
   it("the owner's changes only count from the site's own pages", async () => {
     await fc.assert(fc.asyncProperty(change, elsewhere, async (c, origin) => {
       const before = (await repo()).main;

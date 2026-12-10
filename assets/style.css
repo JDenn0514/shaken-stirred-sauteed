@@ -1170,10 +1170,19 @@ body.cooking > .site-nav { display: none; }
 
 /* The Account page (account.html): Download my cookbook, and Delete my
    account's typed phrase. Its button is outlined in the error colour, so it
-   doesn't read as the way forward. */
-.account-delete { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 12px; }
-.account-delete label { font-weight: 600; }
-.account-delete input { width: 100%; max-width: 20em; font: inherit; padding: 8px 10px; border: 1.5px solid var(--rule-strong); border-radius: var(--radius-ctl); background: var(--bg); color: var(--text); }
+   doesn't read as the way forward. The owner's invite list: one row an
+   address, with whether they've signed in and a Remove that opens its typed
+   confirmation under it. */
+.account-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 12px; }
+.account-form label { font-weight: 600; }
+.account-form input { width: 100%; max-width: 20em; font: inherit; padding: 8px 10px; border: 1.5px solid var(--rule-strong); border-radius: var(--radius-ctl); background: var(--bg); color: var(--text); }
+.prose .invite-list { list-style: none; padding: 0; margin: 12px 0; border-top: var(--rule) solid var(--border); }
+.prose .invite-list li { margin: 0; padding: 10px 0; border-bottom: var(--rule) solid var(--border); }
+.invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.invite-email { font-weight: 600; overflow-wrap: anywhere; }
+.invite-status { color: var(--muted); font-size: .92rem; flex: 1; }
+.invite-done:empty { display: none; }
+.invite-done:focus { outline: none; }
 .btn.account-danger { border: 2px solid var(--error); color: var(--error); }
 .btn.account-danger:hover { background: var(--error-wash); }
 .account-problem { color: var(--error); font-weight: 600; }

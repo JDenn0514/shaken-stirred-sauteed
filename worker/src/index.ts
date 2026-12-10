@@ -17,6 +17,10 @@
 //   POST /api/cookbook/add          { slug }: copy one of Jacob's public recipes, and those it links to, into my cookbook
 //   GET  /api/account/download      Download my cookbook: every recipe of mine, slug to recipe, as one JSON file
 //   POST /api/account/delete        { confirm: "delete my account" }: Delete my account, everything of mine, and sign out
+// The owner's own, which answer a member 404: the invite list (src/invites.ts):
+//   GET  /api/invites               who's invited, newest first, and whether each has signed in
+//   POST /api/invites/add           { email }: invite an address (one already there stays as it was)
+//   POST /api/invites/remove        { email, confirm }: take it off, with everything of theirs (confirm: the address again)
 // For the owner and members (a member's counted against their daily limit, src/limits.ts):
 //   POST /api/fetch                 a recipe website's page, for the intake (slice 7, fetch-page.ts)
 // The owner's own, which answer a member 404: saving (slice 6, src/recipes.ts):
@@ -30,6 +34,7 @@ import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
 import { type CookbookAction, addToCookbook, deleteFromCookbook, downloadCookbook, isCookbookAction, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
+import { addInvite, emailOf, listInvites, removeInvite } from "./invites.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
 
@@ -145,6 +150,12 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
       return deleteAccount(request, env, url, session.user.id);
     }
     return Response.json({ error: "Not found" }, { status: 404 });
+  }
+
+  // The invite list (src/invites.ts): the owner's alone, so a member gets 404.
+  if (url.pathname === "/api/invites" || url.pathname.startsWith("/api/invites/")) {
+    if (role !== "owner") return Response.json({ error: "Not found" }, { status: 404 });
+    return invites(request, env, url);
   }
 
   // A recipe website's page, for the intake. A member's count towards their
@@ -266,6 +277,29 @@ async function deleteAccount(request: Request, env: Env, url: URL, userId: strin
   clearAuthCookies(res.headers, sent);
   res.headers.append("Set-Cookie", hint(0));
   return res;
+}
+
+// The owner's invite list: list it, invite an address, or take one off, which
+// deletes everything of the member who signed in with it (removeInvite). Changes
+// only from the site's own pages; taking someone off only with their address
+// typed again to confirm (any capitals or spaces around it).
+async function invites(request: Request, env: Env, url: URL) {
+  if (url.pathname === "/api/invites") return request.method === "GET" ? Response.json(await listInvites(env)) : notAllowed("GET");
+  const adding = url.pathname === "/api/invites/add";
+  if (!adding && url.pathname !== "/api/invites/remove") return Response.json({ error: "Not found" }, { status: 404 });
+  if (request.method !== "POST") return notAllowed("POST");
+  if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Changing the invite list only works from this site." }, { status: 403 });
+  const body = parseJSON((await bodyUpTo(request, 1000)) ?? "");
+  const email = isObject(body) ? emailOf(body.email) : null;
+  if (!email) return Response.json({ error: "That isn't an email address." }, { status: 400 });
+  if (adding) return Response.json(await addInvite(env, email));
+  if (!isObject(body) || emailOf(body.confirm) !== email) return Response.json({ error: "Type their email address to take them off the list." }, { status: 400 });
+  try {
+    return Response.json(await removeInvite(env, email));
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return refused(error);
+  }
 }
 
 // Clears Better Auth's cookies among `names` (its session and what it keeps

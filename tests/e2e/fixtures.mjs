@@ -289,12 +289,15 @@ export const versionOf = (slug) => createHash("sha1").update(`test ${slug}`).dig
 
 // Signed in, as far as the site can tell: the readable "signed-in" hint
 // cookie, /api/me answering, and the Worker's GET /api/recipe/:slug giving the
-// test recipes, as main has them. Saving and deleting are left to each test.
+// test recipes, as main has them, and the invite list. Saving and deleting are left to each test.
 export async function signIn(page, baseURL) {
   await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
   await page.route("**/api/me", (route) => route.fulfill({ json: { name: "Tester", role: "owner", canEdit: true } }));
   // The owner has no cookbook: the Worker answers them 404.
   await page.route("**/api/cookbook", (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
+  // The invite list on the Account page answers as COOKBOOK's "invites"
+  // example; inviting and taking off are left to each test.
+  await page.route("**/api/invites", (route) => route.fulfill({ status: COOKBOOK.invites.status, json: COOKBOOK.invites.body }));
   await page.route("**/api/recipe/*", (route) => {
     const slug = new URL(route.request().url()).pathname.split("/").pop();
     return FILES[slug]

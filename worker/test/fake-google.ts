@@ -28,6 +28,10 @@ const PEOPLE: Record<string, Person> = {
   keeper: { sub: "g-keeper", email: "keeper@example.com", verified: true, name: "Keeper" },
   neighbour: { sub: "g-neighbour", email: "neighbour@example.com", verified: true, name: "Neighbour" },
   leaving: { sub: "g-leaving", email: "leaving@example.com", verified: true, name: "Leaving" },
+  // For invites.test.ts.
+  invitee: { sub: "g-invitee", email: "invitee@example.com", verified: true, name: "Invitee" },
+  stays: { sub: "g-stays", email: "stays@example.com", verified: true, name: "Stays" },
+  inviteMember: { sub: "g-invite-member", email: "invite-member@example.com", verified: true, name: "Invite Member" },
   // For contract.test.ts.
   contract: { sub: "g-contract", email: "contract@example.com", verified: true, name: "Contract Member" },
 };
