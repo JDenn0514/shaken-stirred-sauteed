@@ -1,0 +1,20 @@
+// The free plan's 10 ms of CPU a request (docs/specs/multi-user-design.md,
+// "CPU time"). The first title sort in a fresh copy of the Worker builds the
+// runtime's sort tables (6–13 ms measured, 2026-12-13). src/warm-up.ts does
+// it as the Worker loads, which counts against Cloudflare's 1-second startup
+// limit instead of the first save, Add to my cookbook or cookbook list. Each
+// test file runs in a fresh copy of the Worker, so this is the first sort
+// after loading. The warm-up only sorts once the checker has accepted its
+// recipe, so this also fails if a checker change starts refusing it.
+// Timed with the runtime's clock, which here moves in whole milliseconds:
+// the limit leaves room for a slow machine and stays under the 6 ms it saves.
+// (The checker's own first run, about 2 ms, is warmed too, but too close to
+// the clock's step to test without flaking.)
+import { expect, it } from "vitest";
+import "../src/index.ts";
+
+it("once the Worker has loaded, sorting recipes by title is already quick", () => {
+  const start = performance.now();
+  "Béchamel".localeCompare("Bread");
+  expect(performance.now() - start).toBeLessThan(4);
+});
