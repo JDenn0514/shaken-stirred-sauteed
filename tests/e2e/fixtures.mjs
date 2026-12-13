@@ -394,7 +394,7 @@ export async function whatIngredientsCover(page) {
   return page.evaluate(async () => {
     const ingredients = [...document.querySelectorAll(".recipe .section")].find((s) => s.querySelector(".ingredients"));
     const others = [...document.querySelectorAll(".recipe .section, .recipe .tag-groups, .recipe .source, .recipe .edit-adds")]
-      .filter((el) => el !== ingredients && !ingredients.contains(el) && !el.querySelector(".steps"));
+      .filter((el) => el !== ingredients && !ingredients.contains(el));
     const name = (el) => el.querySelector("h2")?.textContent.trim() || el.className;
     const covered = new Set();
     for (let y = 0; y <= document.documentElement.scrollHeight; y += 40) {

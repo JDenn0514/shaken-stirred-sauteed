@@ -967,7 +967,9 @@ body.sheet-open { overflow: hidden; }
   }
   .recipe-body > * { grid-column: 1 / -1; }
   .recipe-body > .section:not(.before) { grid-column: 6 / -1; }
-  .recipe-body > .section:has(> .ingredients) {
+  /* The ingredients: the first section after "Before you start", even while
+     the editor's blank sheet has no list in it yet. */
+  .recipe-body > .section:first-child:not(.before), .recipe-body > .before + .section {
     grid-column: 1 / 6; grid-row: span 2; align-self: start;
     position: sticky; top: 76px;
   }
@@ -1401,6 +1403,8 @@ body.cooking > .site-footer { display: none; }
   body { background: #fff; color: #000; font-size: 11pt; line-height: 1.45; }
   .container { padding: 0; max-width: none; }
   .recipe { padding: 0; margin: 0; max-width: none; display: block; border: 0; background: #fff; }
+  .recipe-body { display: block; }
+  .recipe-body > .section { position: static; }
   .recipe::before, .recipe > .recipe-icon { float: right; width: 72px; height: 72px; background: #000; margin: 0 0 6px 12px; }
   .card-icon { background: #000; }
   .recipe:has(.back)::after { width: 22px; height: 22px; margin-top: 18px; background: #000; }
@@ -1523,7 +1527,7 @@ body.cooking > .site-footer { display: none; }
 /* Undo and Redo when there's nothing to take back or put back: the same dashed outline as Save. */
 .edit-history .btn:disabled { background: transparent; color: var(--muted); border: var(--rule) dashed var(--rule-strong); cursor: default; }
 /* Sticky parts of the page sit below the bar too. */
-.edit .recipe-body > .section:has(> .ingredients) { top: calc(var(--header-h, 60px) + var(--edit-bar-h, 0px) + 12px); }
+.edit .recipe-body > .section:first-child:not(.before), .edit .recipe-body > .before + .section { top: calc(var(--header-h, 60px) + var(--edit-bar-h, 0px) + 12px); }
 .edit-status { flex: 1 1 100%; margin: 0; font-size: .92rem; color: var(--muted); }
 /* Kept in the page when empty (it's a live region, read out when it fills), but taking no room. */
 .edit-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
