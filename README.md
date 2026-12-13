@@ -225,7 +225,7 @@ python3 -m http.server 8000
 # then open http://localhost:8000
 ```
 
-That serves the site's files, so recipes, the menu, cook mode, and the intake with pasted text or a PDF all work. Anything that needs the Worker doesn't: signing in, Save, a recipe website's address. Signing in only works on shaken-stirred-sauteed.com and on staging (see "Hosting"); the tests fake the Worker instead. Nothing run on this computer reaches the live database or its secrets (`tests/unit/live-database.test.mjs` checks it).
+That serves the site's files, so recipes, the menu, cook mode, and the intake with pasted text or a PDF all work. Anything that needs the Worker doesn't: signing in, Save, a recipe website's address. Signing in only works on shaken-stirred-sauteed.com and on staging (see "Hosting"); the tests fake the Worker instead. Nothing the scripts, git hooks, workflows or tests run reaches the live database or its secrets (`tests/unit/live-database.test.mjs` checks it); only the migrations do, run by hand with `--remote` (see "Hosting"). A `wrangler dev` started by hand would read a `.dev.vars` file, so keep the live secrets out of one.
 
 ## Tests
 

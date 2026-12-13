@@ -7,17 +7,21 @@
 // Local runs today are the Worker's tests, which read wrangler.jsonc but get a
 // local D1 database and stand-in secrets (worker/vitest.config.ts). They would
 // reach the real one only if a binding said "remote": true, or a script ran
-// wrangler against Cloudflare with --remote.
+// wrangler against Cloudflare with --remote. These are tripwires for the
+// usual ways in, not proof: a wrangler command that only works remotely
+// (`d1 info`, `d1 time-travel`) needs no --remote, and nothing here can see a
+// local secrets file or what someone runs by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 // wrangler's own reader, so the config is read as wrangler reads it (comments
 // and all). It's experimental: if a wrangler update renames it, this import
 // fails, and the reader to use instead is in wrangler's exports.
 import { experimental_readRawConfig } from "wrangler";
 
 const root = new URL("../../", import.meta.url);
-const config = () => experimental_readRawConfig({ config: new URL("wrangler.jsonc", root).pathname }).rawConfig;
+const config = () => experimental_readRawConfig({ config: fileURLToPath(new URL("wrangler.jsonc", root)) }).rawConfig;
 
 // Every place in the config that says "remote", with its path, for the message.
 function remotes(value, path = "") {
