@@ -19,7 +19,8 @@
     "SITE_URL": "https://shaken-stirred-sauteed.com",
     "GITHUB_REPO": "JDenn0514/shaken-stirred-sauteed",
     // Who may sign in, by GitHub account ID (comma-separated; public, not a
-    // secret). Only the owner (JDenn0514) until the multi-user project.
+    // secret). Only the owner (JDenn0514): members sign in with Google, by the
+    // invite list in D1.
     "ALLOWED_GITHUB_IDS": "80338305",
     // "off" refuses /api/save and /api/delete: staging's only difference.
     "PUBLISHING": "on"
