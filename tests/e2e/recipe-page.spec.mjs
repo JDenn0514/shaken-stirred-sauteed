@@ -1,6 +1,6 @@
 // The recipe page (recipe.html): what it shows, checking things off, the
 // current step, links out, and staying safe with bad recipe files.
-import { test, expect } from "./fixtures.mjs";
+import { test, expect, whatIngredientsCover } from "./fixtures.mjs";
 
 const open = (page, slug) => page.goto(`recipe.html?r=${slug}`);
 const heading = (page) => page.getByRole("heading", { level: 1 });
@@ -53,6 +53,13 @@ test.describe("shows", () => {
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
+});
+
+test("on a laptop, the ingredients that follow you down never cover the notes, tags or source", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, "pork-carnitas");
+  await expect(heading(page)).toHaveText("Pork Carnitas");
+  expect(await whatIngredientsCover(page)).toEqual([]);
 });
 
 test("a baking recipe's pan is shown as its equipment, and its heat by its label", async ({ page }) => {

@@ -958,11 +958,19 @@ body.sheet-open { overflow: hidden; }
   .recipe h1 { font-size: 3.6rem; }
   .facts { margin-top: 28px; }
   .fact { background: var(--surface); }
-  .recipe > .section:has(> .ingredients) {
+  /* Ingredients, steps and notes have a box of their own, so the ingredients,
+     which follow you down beside the steps, stop where the notes end rather
+     than sliding over the tags and source below (a sticky box stays inside
+     its parent, not its grid rows). */
+  .recipe > .recipe-body {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 40px; align-content: start;
+  }
+  .recipe-body > * { grid-column: 1 / -1; }
+  .recipe-body > .section:not(.before) { grid-column: 6 / -1; }
+  .recipe-body > .section:has(> .ingredients) {
     grid-column: 1 / 6; grid-row: span 2; align-self: start;
     position: sticky; top: 76px;
   }
-  .recipe > .section:has(> .steps), .recipe > .section:not(.before):has(> .notes) { grid-column: 6 / -1; }
   .recipe::after { grid-column: 1 / -1; }
   .container.recipe { margin-bottom: 64px; }
   body:has(.recipe) .brand { max-width: 1080px; }
@@ -1515,7 +1523,7 @@ body.cooking > .site-footer { display: none; }
 /* Undo and Redo when there's nothing to take back or put back: the same dashed outline as Save. */
 .edit-history .btn:disabled { background: transparent; color: var(--muted); border: var(--rule) dashed var(--rule-strong); cursor: default; }
 /* Sticky parts of the page sit below the bar too. */
-.edit .recipe > .section:has(> .ingredients) { top: calc(var(--header-h, 60px) + var(--edit-bar-h, 0px) + 12px); }
+.edit .recipe-body > .section:has(> .ingredients) { top: calc(var(--header-h, 60px) + var(--edit-bar-h, 0px) + 12px); }
 .edit-status { flex: 1 1 100%; margin: 0; font-size: .92rem; color: var(--muted); }
 /* Kept in the page when empty (it's a live region, read out when it fills), but taking no room. */
 .edit-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

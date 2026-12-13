@@ -385,3 +385,27 @@ export const test = base.extend({
 });
 
 export { expect };
+
+// On a laptop the ingredients follow you down the page beside the steps.
+// Scrolls the page from top to bottom and returns what the ingredients ever
+// covered there (the names of the other parts of the recipe they overlapped),
+// so a test can expect none.
+export async function whatIngredientsCover(page) {
+  return page.evaluate(async () => {
+    const ingredients = [...document.querySelectorAll(".recipe .section")].find((s) => s.querySelector(".ingredients"));
+    const others = [...document.querySelectorAll(".recipe .section, .recipe .tag-groups, .recipe .source, .recipe .edit-adds")]
+      .filter((el) => el !== ingredients && !ingredients.contains(el) && !el.querySelector(".steps"));
+    const name = (el) => el.querySelector("h2")?.textContent.trim() || el.className;
+    const covered = new Set();
+    for (let y = 0; y <= document.documentElement.scrollHeight; y += 40) {
+      window.scrollTo(0, y);
+      await new Promise(requestAnimationFrame);
+      const a = ingredients.getBoundingClientRect();
+      for (const el of others) {
+        const b = el.getBoundingClientRect();
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) covered.add(name(el));
+      }
+    }
+    return [...covered];
+  });
+}

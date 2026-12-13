@@ -140,6 +140,7 @@ window.SSSView = (() => {
         <button class="btn" id="print">🖨 Print</button>
       </div>
 
+      <div class="recipe-body">
       ${r.beforeYouStart && r.beforeYouStart.length ? `<section class="section before"><h2>Before you start</h2>
         <ul class="notes">${r.beforeYouStart.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></section>` : ""}
       <section class="section"><h2>${r.category === "cocktails" ? "Spec" : "Ingredients"}</h2>${ingHTML}</section>
@@ -148,6 +149,7 @@ window.SSSView = (() => {
         ${stepsHTML(r, prepFirst)}
       </section>
       ${notesHTML ? `<section class="section" id="notes"><h2>Notes</h2>${notesHTML}</section>` : ""}
+      </div>
       ${tagGroupsHTML(r, vocab)}
       ${r.source && (r.source.name || r.source.url) ? `<p class="source">Source: ${safeURL(r.source.url)
         ? `<a href="${esc(safeURL(r.source.url))}" rel="noopener noreferrer" target="_blank">${esc(r.source.name || r.source.url)}</a>`

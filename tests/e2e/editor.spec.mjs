@@ -2,7 +2,7 @@
 // place, Details with the lineup fields, the checker's errors and to-dos, the
 // unsaved draft, and the sign-in gate. See docs/specs/recipe-editor-plan.md,
 // "Slice 3".
-import { test, expect, EDITOR_INDEX, EDITOR_RECIPES, signIn } from "./fixtures.mjs";
+import { test, expect, EDITOR_INDEX, EDITOR_RECIPES, signIn, whatIngredientsCover } from "./fixtures.mjs";
 
 // Opens a recipe in the editor, signed in, with the editor's test recipes in the index.
 async function openEditor(page, baseURL, slug) {
@@ -788,6 +788,15 @@ test.describe("the preview looks like the recipe page", () => {
     expect(sizes.length).toBeGreaterThan(5);
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
   });
+
+  // Salsa verde has no notes yet, so its Notes section is only the "Add one" button.
+  for (const slug of ["pork-carnitas", "salsa-verde"]) {
+    test(`on a laptop, the ingredients that follow you down never cover the notes, tags or source (${slug})`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 1280, height: 600 });
+      await openEditor(page, baseURL, slug);
+      expect(await whatIngredientsCover(page)).toEqual([]);
+    });
+  }
 
   test("on a laptop the sheet is as wide as on the recipe page, lined up with the editor's bar", async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
