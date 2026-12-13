@@ -37,6 +37,8 @@ import { type CookbookAction, addToCookbook, deleteFromCookbook, downloadCookboo
 import { addInvite, emailOf, listInvites, removeInvite } from "./invites.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
+// Before any request: work each fresh copy of the Worker would otherwise do on its first one.
+import "./warm-up.ts";
 
 // The readable cookie that tells the site's pages someone is signed in, so
 // they can show "Sign out" without asking the server. Nothing secret: the real
