@@ -26,6 +26,15 @@ async function write(page) {
   await page.getByRole("button", { name: "Done" }).press("Enter");
 }
 
+test("on a laptop, the blank sheet's Ingredients sit beside its Steps, as on the recipe page", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await startIn(page, baseURL, "cooking");
+  const box = (name) => preview(page).locator("section", { has: page.getByRole("heading", { name, exact: true }) }).boundingBox();
+  const [ingredients, steps] = [await box("Ingredients"), await box("Steps")];
+  expect(ingredients.x + ingredients.width).toBeLessThanOrEqual(steps.x);
+  expect(Math.abs(ingredients.y - steps.y)).toBeLessThan(2);
+});
+
 test("a blank sheet in its section, which can't be saved until it has a title, ingredients and steps", async ({ page, baseURL }) => {
   await startIn(page, baseURL, "baking");
   await expect(bar(page)).toContainText("New recipe");

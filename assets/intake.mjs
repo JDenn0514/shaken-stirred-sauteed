@@ -220,7 +220,7 @@ function draw() {
   out.querySelectorAll(".intake-page .start-row, .intake-page .toolbar").forEach((n) => n.remove());
   out.querySelectorAll(".intake-page li[data-step]").forEach((li) => li.removeAttribute("tabindex"));
   out.querySelectorAll(".intake-page input[data-ing]").forEach((box) => box.closest("label").replaceWith(...box.closest("label").querySelector("span").childNodes));
-  const notes = [...out.querySelectorAll(".intake-page > section.section")].find((x) => x.querySelector(":scope > h2")?.textContent === "Notes");
+  const notes = [...out.querySelectorAll(".intake-page .recipe-body > section.section")].find((x) => x.querySelector(":scope > h2")?.textContent === "Notes");
   if (notes) {
     notes.querySelector(":scope > h2").id = "notes-h";
     notes.setAttribute("aria-labelledby", "notes-h");
