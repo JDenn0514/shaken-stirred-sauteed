@@ -29,11 +29,11 @@
 //   POST /api/delete                { slug, baseSha }: take it off main
 // (both refused unless PUBLISHING is "on": staging has "off", ADR 0006)
 // Everything else under /api/ needs you to be signed in: 401 if you aren't.
-import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Role, forgetAuth, getAuth, removeUser, roleOf } from "./auth.ts";
+import { type Auth, INVITE_ONLY, INVITE_ONLY_CODE, type Who, forgetAuth, getAuth, quickLook, removeUser, roleOf } from "./auth.ts";
 import { fetchPage } from "./fetch-page.ts";
 import { SECURITY_HEADERS } from "./headers.ts";
 import { Refusal, SIGN_IN_AGAIN, github } from "./github.ts";
-import { type CookbookAction, addToCookbook, deleteFromCookbook, downloadCookbook, isCookbookAction, listCookbook, openRecipe, saveToCookbook } from "./cookbook.ts";
+import { type CookbookAction, type EntryRow, type NameRow, addToCookbook, deleteFromCookbook, downloadCookbook, isCookbookAction, listCookbook, openRecipe, readEntries, readNames, saveToCookbook } from "./cookbook.ts";
 import { addInvite, emailOf, listInvites, removeInvite } from "./invites.ts";
 import { deleteRecipe, isSlug, loadRecipe, saveRecipe } from "./recipes.ts";
 import { LIMITS, bodyUpTo, isDatabaseLimit, reached, today, use } from "./limits.ts";
@@ -46,7 +46,6 @@ import "./warm-up.ts";
 const HINT = "signed-in";
 const hint = (maxAge: number) => `${HINT}=${maxAge ? 1 : ""}; Path=/; Max-Age=${maxAge}; Secure; SameSite=Lax`;
 const SESSION_DAYS = 30; // as in auth.ts
-type Session = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
 
 export default {
   async fetch(request: Request, env: Env) {
@@ -108,17 +107,25 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (route === "GET /api/auth/callback/google") return withHint(notLinked(await auth.handler(request)));
   if (route === "GET /api/auth/error") return auth.handler(request);
 
-  const session = await auth.api.getSession({ headers: request.headers });
-  if (!session) return signedOut("Sign in first.");
-  // Who they are comes from the session alone. A session from before its
-  // account was taken off a list ends here, with everything of theirs.
-  const role = await roleOf(env, session.user.id);
-  if (!role) {
-    await removeUser(env, session.user.id);
-    return signedOut(INVITE_ONLY);
+  // Who they are comes from the session alone. Most requests are answered by
+  // the quick look; Better Auth decides whatever that doesn't say yes to.
+  let who = await quickLook(env, request.headers);
+  if (!who) {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) return signedOut("Sign in first.");
+    // A session from before its account was taken off a list ends here, with
+    // everything of theirs.
+    const { id, name } = session.user;
+    const listed = await roleOf(env, id);
+    if (!listed) {
+      await removeUser(env, id);
+      return signedOut(INVITE_ONLY);
+    }
+    who = { id, name, role: listed };
   }
+  const { role } = who;
 
-  if (route === "GET /api/me") return me(auth, request, env, session, role);
+  if (route === "GET /api/me") return me(auth, request, env, who);
 
   // A member's cookbook. The owner has none (the public recipes are theirs),
   // so it answers them 404, as the owner's routes below answer a member.
@@ -128,12 +135,12 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     // POST names what to do (COOKBOOK_ACTIONS: save, delete, add); GET names
     // a recipe, so a recipe may even be called "save".
     const action = isCookbookAction(mine[1]) ? mine[1] : null;
-    if (request.method === "POST" && action) return changeCookbook(request, env, url, session.user.id, action);
+    if (request.method === "POST" && action) return changeCookbook(request, env, url, who.id, action);
     if (request.method !== "GET") return notAllowed(action ? "GET, POST" : "GET");
-    if (mine[1] === undefined) return Response.json(await listCookbook(env, session.user.id));
+    if (mine[1] === undefined) return Response.json(await listCookbook(env, who.id));
     // Someone else's recipe answers as one that isn't there (security rule 2).
     const slug = decoded(mine[1]);
-    const found = isSlug(slug) ? await openRecipe(env, session.user.id, slug) : null;
+    const found = isSlug(slug) ? await openRecipe(env, who.id, slug) : null;
     return found ? Response.json(found) : Response.json({ error: "There's no recipe with that name in your cookbook." }, { status: 404 });
   }
 
@@ -143,13 +150,13 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (role !== "member") return Response.json({ error: "Not found" }, { status: 404 });
     if (url.pathname === "/api/account/download") {
       if (request.method !== "GET") return notAllowed("GET");
-      const res = Response.json(await downloadCookbook(env, session.user.id));
+      const res = Response.json(await downloadCookbook(env, who.id));
       res.headers.set("Content-Disposition", `attachment; filename="my-cookbook.json"`);
       return res;
     }
     if (url.pathname === "/api/account/delete") {
       if (request.method !== "POST") return notAllowed("POST");
-      return deleteAccount(request, env, url, session.user.id);
+      return deleteAccount(request, env, url, who.id);
     }
     return Response.json({ error: "Not found" }, { status: 404 });
   }
@@ -166,9 +173,9 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     if (route !== "POST /api/fetch") return notAllowed("POST");
     // Only from the site's own pages, as every POST: a member's counts towards their limit.
     if (request.headers.get("Origin") !== url.origin) return Response.json({ error: "Getting a page only works from this site." }, { status: 403 });
-    const userId = session.user.id;
+    const userId = who.id;
     try {
-      return await fetchPage(request, env, role === "member" ? () => use(env, userId, "fetches") : undefined);
+      return await fetchPage(request, env, role === "member" ? async () => void (await use(env, userId, "fetches")) : undefined);
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       return refused(error);
@@ -254,9 +261,9 @@ async function changeCookbook(request: Request, env: Env, url: URL, userId: stri
   try {
     // Every well-formed one counts as a save, even one then refused (a
     // version out of date, the checker's problems): each one reads the
-    // cookbook and runs the checker.
-    await use(env, userId, "saves");
-    return Response.json(await change.run(env, userId));
+    // cookbook and runs the checker. The cookbook is read in the same trip.
+    const rows = await use(env, userId, "saves", change.reads(env, userId));
+    return Response.json(await change.run(env, userId, rows));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
     return refused(error);
@@ -333,17 +340,17 @@ const isVersion = (v: unknown): v is number => Number.isSafeInteger(v) && (v as 
 const NOT_A_VERSION = { error: "That isn't a version of a recipe." };
 
 // Each cookbook action: what it's called in a refusal, and its request read
-// and checked (its slug already is), giving what's wrong with it or how to
-// run it. One entry for every action in COOKBOOK_ACTIONS: the type check
-// fails without it.
-type Read = { error: string } | { run(env: Env, userId: string): Promise<unknown> };
+// and checked (its slug already is), giving what's wrong with it, or what it
+// reads of the cookbook first and how to run it with those rows. One entry for
+// every action in COOKBOOK_ACTIONS: the type check fails without it.
+type Read = { error: string } | { reads(env: Env, userId: string): D1PreparedStatement; run(env: Env, userId: string, rows: unknown[]): Promise<unknown> };
 const ACTIONS: { [A in CookbookAction]: { doing: string; read(body: Record<string, unknown> & { slug: string }): Read } } = {
   save: {
     doing: "Saving",
     read: ({ slug, version, recipe }) => {
       if (version !== undefined && !isVersion(version)) return NOT_A_VERSION;
       if (!isObject(recipe)) return { error: "Send the recipe to save." };
-      return { run: (env, userId) => saveToCookbook(env, userId, { slug, recipe, version }) };
+      return { reads: readEntries, run: (env, userId, rows) => saveToCookbook(env, userId, { slug, recipe, version }, rows as EntryRow[]) };
     },
   },
   delete: {
@@ -351,14 +358,14 @@ const ACTIONS: { [A in CookbookAction]: { doing: string; read(body: Record<strin
     read: ({ slug, version }) => {
       if (version === undefined) return { error: "Say which version of the recipe to delete." };
       if (!isVersion(version)) return NOT_A_VERSION;
-      return { run: (env, userId) => deleteFromCookbook(env, userId, { slug, version }) };
+      return { reads: readEntries, run: (env, userId, rows) => deleteFromCookbook(env, userId, { slug, version }, rows as EntryRow[]) };
     },
   },
   add: {
     doing: "Adding to your cookbook",
     // Only the public recipe's name: what it holds is read from the site's
     // own files, never taken from the request.
-    read: ({ slug }) => ({ run: (env, userId) => addToCookbook(env, userId, slug) }),
+    read: ({ slug }) => ({ reads: readNames, run: (env, userId, rows) => addToCookbook(env, userId, slug, rows as NameRow[]) }),
   },
 };
 
@@ -450,8 +457,8 @@ function withHint(res: Response) {
 // Who's signed in: { name, role }. Only the owner's answer asks GitHub, and
 // adds whether they can edit (push access to the repo); a member has no
 // GitHub token and never reaches GitHub.
-async function me(auth: Auth, request: Request, env: Env, session: Session, role: Role) {
-  if (role === "member") return keepHint(Response.json({ name: session.user.name, role }));
+async function me(auth: Auth, request: Request, env: Env, { name, role }: Who) {
+  if (role === "member") return keepHint(Response.json({ name, role }));
   const token = await githubToken(auth, request);
   const repo = token && await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}`, {
     headers: {
@@ -466,7 +473,7 @@ async function me(auth: Auth, request: Request, env: Env, session: Session, role
     return Response.json({ error: "Couldn't reach GitHub. Try again in a minute." }, { status: 502 });
   }
   const canEdit = repo.ok && (await repo.json<{ permissions?: { push?: boolean } }>()).permissions?.push === true;
-  return keepHint(Response.json({ name: session.user.name, role, canEdit }));
+  return keepHint(Response.json({ name, role, canEdit }));
 }
 
 // Keeps the hint for as long as the session lasts.

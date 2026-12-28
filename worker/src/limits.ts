@@ -44,12 +44,16 @@ export const reached = (limit: Daily | "recipes" | "database") =>
 
 // Counts one use of a daily limit for a member, or refuses it when today's
 // count is already at the limit. One statement, so two requests at once can't
-// both take the last one.
-export async function use(env: Env, userId: string, limit: Daily) {
-  const counted = await env.DB.prepare(`insert into "usage" ("userId", "day", "kind", "count") values (?1, ?2, ?3, 1)
+// both take the last one. With `read`, a query to run in the same trip to
+// D1 (each costs CPU time): answers with its rows. It runs even when the use is
+// then refused, which costs no more rows than opening the cookbook does.
+export async function use(env: Env, userId: string, limit: Daily, read?: D1PreparedStatement): Promise<unknown[]> {
+  const count = env.DB.prepare(`insert into "usage" ("userId", "day", "kind", "count") values (?1, ?2, ?3, 1)
     on conflict ("userId", "day", "kind") do update set "count" = "count" + 1 where "count" < ?4`)
-    .bind(userId, today(), KIND[limit], LIMITS[limit]).run();
+    .bind(userId, today(), KIND[limit], LIMITS[limit]);
+  const [counted, rows] = await env.DB.batch(read ? [count, read] : [count]);
   if (!counted.meta.changes) throw reached(limit);
+  return rows?.results ?? [];
 }
 
 // D1's own "Your account has exceeded D1's free tier daily row read limit"
