@@ -121,7 +121,9 @@ async function signedIn() {
   }
 }
 
-const signInHere = () => `/api/signin?return=${encodeURIComponent(location.pathname + location.search)}`;
+// Signing in again, coming back here: a member with Google, the owner with
+// GitHub, the Worker's default.
+const signInHere = () => `/api/signin?${store.member ? "provider=google&" : ""}return=${encodeURIComponent(location.pathname + location.search)}`;
 
 // --- Drafts ----------------------------------------------------------------------------
 

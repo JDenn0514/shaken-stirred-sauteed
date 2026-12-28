@@ -170,6 +170,20 @@ test.describe("the Add recipe page says who's signed in", () => {
   });
 });
 
+// The session ran out while the hint cookie stayed. The Worker can't say whose
+// it was, so the footer offers a member and the owner their own way back in.
+for (const path of ["account.html", "intake.html", "edit.html?mine=daiquiri"]) {
+  test(`${path}: a session that has ended offers Sign in with Google and the owner's sign-in, both coming back to this page`, async ({ page, baseURL }) => {
+    await signedIn(page, baseURL);
+    await me(page, 401, { error: "Sign in first." });
+    await page.goto(path);
+    const back = encodeURIComponent(`/${path}`);
+    await expect(footer(page).getByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", `/api/signin?provider=google&return=${back}`);
+    await expect(footer(page).getByRole("link", { name: "Owner sign-in" })).toHaveAttribute("href", `/api/signin?return=${back}`);
+    await expect(footer(page).getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  });
+}
+
 test("other pages don't ask the server who's signed in", async ({ page, baseURL }) => {
   await signedIn(page, baseURL);
   const asked = [];

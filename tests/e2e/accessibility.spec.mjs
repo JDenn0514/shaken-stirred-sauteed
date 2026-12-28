@@ -116,6 +116,9 @@ const PAGES = [
     await expect(page.getByText(COOKBOOK["not-an-address"].body.error)).toBeVisible();
   }, null, (page) => signIn(page, test.info().project.use.baseURL)],
   ["account page, signed out", "account.html", (page) => expect(page.getByText("Sign in to see your account.")).toBeVisible()],
+  ["account page, after a session that has ended", "account.html",
+    (page) => expect(page.getByRole("contentinfo").getByRole("link", { name: "Sign in with Google" })).toBeVisible(), null,
+    signedIn((page) => page.route("**/api/me", (route) => route.fulfill({ status: 401, json: { error: "Sign in first." } })))],
   ["menu page, empty", "menu.html", (page) => expect(page.getByRole("heading", { level: 1 })).toHaveText("Let's make something")],
   ["menu page, searching", "menu.html?q=lemon", (page) => expect(page.getByRole("button", { name: "+ Add" })).toBeVisible()],
   // A member whose cookbook can't be reached (tests/e2e/member-menu.spec.mjs).

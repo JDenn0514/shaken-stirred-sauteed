@@ -190,8 +190,9 @@ window.SSS = (() => {
     // What the site keeps about people (privacy.html), from every page.
     const privacy = () => el("a", { href: "privacy.html" }, "Privacy");
 
-    // Signed out: both ways in. After a sign-in that has run out ("Sign in
-    // again", on the owner's Add recipe page), only the owner's.
+    // Signed out, or a session that has ended (which doesn't say whose it was):
+    // both ways in. When it's the owner's GitHub sign-in that has run out, only
+    // the owner's, as "Sign in again".
     showSignedOut = (again) => {
       ownerLinks(false);
       const links = again
@@ -229,7 +230,11 @@ window.SSS = (() => {
           if (res.status === 401) {
             document.cookie = "signed-in=; Path=/; Max-Age=0";
             forgetCookbook();
-            showSignedOut("Sign in again");
+            // Only the owner's session can answer that GitHub's sign-in has
+            // expired (SIGN_IN_AGAIN in worker/src/github.ts). Any other 401
+            // may be a member's.
+            const { error } = await res.json().catch(() => ({}));
+            showSignedOut(/GitHub/.test(error) ? "Sign in again" : undefined);
             return null;
           }
           if (!res.ok) return null;
