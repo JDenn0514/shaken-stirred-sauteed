@@ -252,3 +252,22 @@ Today the site has no build step and no dependencies: the files in the repo are 
 - **What's actually hurting:** whether the editor and cook mode code have grown hard to change, or a library is needed that can't be loaded as a plain module. Without one of those, the cost may outweigh the gain.
 - **All at once or bit by bit:** a bundler can serve plain JavaScript and TypeScript side by side, so pages could move over one at a time.
 - **The tests:** the browser tests mostly test what a visitor sees, so they should survive a rewrite, and they'd be how to check one.
+
+## Connect your own AI
+
+2026-12-27 · from Jacob
+
+Connect the site to the AI (LLM) of your choice: Claude, ChatGPT, Gemini, Muse or another. You decide how much you want to use it, and for what.
+
+It would be optional. The editor design has nobody but Jacob connecting to anything, and its planned "Tidy up with AI" step runs on Jacob's Cloudflare account (`docs/specs/recipe-editor-design.md`). This adds a choice beside that, and the site should still work fully with no AI connected.
+
+**Things to work out:**
+
+- **What it could be used for:** each use switched on or off by itself. Some candidates: tidying up an import, suggesting tags, swapping an ingredient, answering a question while you cook, and planning a lineup.
+- **How much:** what the choice looks like, such as off, only when you ask, or suggestions as you go, and whether you can set a limit on use or spending.
+- **How you connect:** by signing in to the AI you already have, or with an API key, which is billed separately. What each company allows needs checking.
+- **Keeping the connection safe:** a key can spend its owner's money. Decide whether it's kept on the device or encrypted in D1, how it's removed, and that deleting an account deletes it too (`docs/specs/multi-user-security.md`, rule 8).
+- **What gets sent:** which recipes, notes or photos go to the company you chose, said plainly before you connect.
+- **One set of features, several AIs:** they differ in what they can do (reading a photo, for one) and how well, so each use needs trying on each AI the site offers.
+- **Checking what it changes:** the "Tidy up with AI" rule holds for any AI. Its changes, especially to amounts, are marked for you to check before saving.
+- **Who gets it, and where it's set:** the owner, members, or visitors too, probably on the settings page (above).
