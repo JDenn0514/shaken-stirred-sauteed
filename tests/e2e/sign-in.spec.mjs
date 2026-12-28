@@ -8,7 +8,11 @@ const PAGES = ["index.html", "recipes.html", "recipe.html?r=pork-carnitas", "men
 const footer = (page) => page.getByRole("contentinfo");
 
 // What the Worker sets on signing in: a readable cookie, nothing secret in it.
-const signedIn = (page, baseURL) => page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
+// Its cookbook answers as the owner's does, 404: a 401 would end the session.
+const signedIn = async (page, baseURL) => {
+  await page.context().addCookies([{ name: "signed-in", value: "1", url: baseURL }]);
+  await page.route("**/api/cookbook", (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
+};
 // A fake GET /api/me.
 const me = (page, status, json) => page.route("**/api/me", (route) => route.fulfill({ status, json }));
 
@@ -169,6 +173,20 @@ test.describe("the Add recipe page says who's signed in", () => {
     expect(asked).toEqual([]);
   });
 });
+
+// The session ran out while the hint cookie stayed. The Worker can't say whose
+// it was, so the footer offers a member and the owner their own way back in.
+for (const path of ["account.html", "intake.html", "edit.html?mine=daiquiri"]) {
+  test(`${path}: a session that has ended offers Sign in with Google and the owner's sign-in, both coming back to this page`, async ({ page, baseURL }) => {
+    await signedIn(page, baseURL);
+    await me(page, 401, { error: "Sign in first." });
+    await page.goto(path);
+    const back = encodeURIComponent(`/${path}`);
+    await expect(footer(page).getByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", `/api/signin?provider=google&return=${back}`);
+    await expect(footer(page).getByRole("link", { name: "Owner sign-in" })).toHaveAttribute("href", `/api/signin?return=${back}`);
+    await expect(footer(page).getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  });
+}
 
 test("other pages don't ask the server who's signed in", async ({ page, baseURL }) => {
   await signedIn(page, baseURL);

@@ -3,7 +3,7 @@
 // routes). The owner has neither (their recipes are the public ones), and
 // has the invite list instead (/api/invites): who's invited, inviting an
 // address, and taking one off, which deletes everything of theirs.
-const { signedIn, me, forgetDevice } = window.SSS;
+const { signedIn, me, forgetDevice, sessionEnded } = window.SSS;
 const $ = (id) => document.getElementById(id);
 const show = (id) => {
   for (const part of ["account-loading", "account-signed-out", "account-owner", "account-error", "account-member", "account-deleted"]) $(part).hidden = part !== id;
@@ -33,6 +33,7 @@ async function ask(path, { send, button, problem, failed, expected = () => true 
   }
   if (res?.ok && expected(body)) return { body };
   problem.textContent = res && !res.ok ? await messageOf(res, failed) : failed;
+  if (res?.status === 401) sessionEnded(problem.textContent);
   return null;
 }
 
@@ -96,6 +97,11 @@ async function loadInvites() {
     if (res.ok) body = await res.json();
   } catch {
     res = null;
+  }
+  if (res?.status === 401) {
+    sessionEnded(await messageOf(res));
+    $("invites-problem").textContent = "Sign in to see the invite list.";
+    return;
   }
   if (!Array.isArray(body?.invites)) {
     $("invites-problem").textContent = "Couldn't load the invite list. Check your connection and reload the page.";

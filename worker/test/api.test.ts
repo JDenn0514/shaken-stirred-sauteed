@@ -133,7 +133,7 @@ describe("GET /api/me", () => {
     const { b } = await signIn("expired");
     const res = await b.fetch("/api/me");
     expect(res.status).toBe(401);
-    expect((await res.json<any>()).error).toMatch(/sign in again/i);
+    expect((await res.json<any>()).error).toMatch(/GitHub.*sign in again/i);
     expect(b.jar.has("signed-in")).toBe(false);
   });
 
@@ -156,7 +156,7 @@ describe("GET /api/me", () => {
     await tokenRunsOut("stale");
     const res = await b.fetch("/api/me");
     expect(res.status).toBe(401);
-    expect((await res.json<any>()).error).toMatch(/sign in again/i);
+    expect((await res.json<any>()).error).toMatch(/GitHub.*sign in again/i);
   });
 
   it("clears a hint cookie left over from an ended session", async () => {

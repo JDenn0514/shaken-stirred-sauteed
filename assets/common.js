@@ -174,6 +174,19 @@ window.SSS = (() => {
     forgetEditing();
     return showSignedOut();
   };
+  // After the Worker answers 401: the session has ended (run out, or taken off
+  // the invite list). What's kept about a member's recipes is forgotten, what's
+  // being edited stays, and the footer offers the ways back in. `error` is the
+  // Worker's message: only the owner's session can answer that GitHub's sign-in
+  // has expired (SIGN_IN_AGAIN in worker/src/github.ts). The owner has no
+  // cookbook to forget, so that one changes this page's footer alone, and
+  // doesn't close what's cooking in another tab.
+  const sessionEnded = (error) => {
+    document.cookie = "signed-in=; Path=/; Max-Age=0";
+    if (/GitHub/.test(error)) return void showSignedOut("Sign in again");
+    forgetCookbook();
+    showSignedOut();
+  };
   const ownerLinks = (on) => document.querySelectorAll("[data-signed-in]").forEach((a) => { a.hidden = !on; });
   ownerLinks(signedIn);
   const footer = document.querySelector(".site-footer");
@@ -190,20 +203,27 @@ window.SSS = (() => {
     // What the site keeps about people (privacy.html), from every page.
     const privacy = () => el("a", { href: "privacy.html" }, "Privacy");
 
-    // Signed out: both ways in. After a sign-in that has run out ("Sign in
-    // again", on the owner's Add recipe page), only the owner's.
+    // Signed out, or a session that has ended (which doesn't say whose it was):
+    // both ways in. When it's the owner's GitHub sign-in that has run out, only
+    // the owner's, as "Sign in again".
+    // Focus on a link that's still there stays on it; from one that's gone
+    // (Sign out), it moves to the first way in.
+    let out = false;
     showSignedOut = (again) => {
+      out = true;
+      const focused = footer.contains(document.activeElement) ? document.activeElement.textContent : null;
       ownerLinks(false);
       const links = again
         ? [signInLink(again)]
         : [signInLink("Sign in with Google", "google"), document.createTextNode(" · "), signInLink("Owner sign-in")];
       footer.replaceChildren(...links, privacy(), status);
+      if (focused !== null) ([...footer.querySelectorAll("a")].find((a) => a.textContent === focused) ?? links[0]).focus();
       return links[0];
     };
     const showSignedIn = (who = "") => {
       ownerLinks(true);
-      const out = el("button", { type: "button", className: "link-button" }, "Sign out");
-      out.addEventListener("click", async () => {
+      const signOut = el("button", { type: "button", className: "link-button" }, "Sign out");
+      signOut.addEventListener("click", async () => {
         status.textContent = "";
         const titles = unsaved();
         if (titles.length && !confirm(`Signing out forgets your unsaved changes to ${listed(titles)} on this device. Sign out anyway?`)) return;
@@ -218,22 +238,25 @@ window.SSS = (() => {
       });
       // Download my cookbook and Delete my account (account.html).
       const account = el("a", { href: "account.html" }, "Account");
-      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), out, account, privacy(), status);
+      footer.replaceChildren(...(who ? [el("span", {}, who)] : []), signOut, account, privacy(), status);
     };
 
     if (!signedIn) showSignedOut();
     else {
       showSignedIn();
+      // Signed out, or found to be, in this tab or another. The cookie goes
+      // first, so if it's there, someone has signed in again since.
+      onCookbookGone(() => { if (!hinted()) showSignedOut(); });
       if ("who" in footer.dataset) {
         me = fetch("/api/me", { cache: "no-store" }).then(async (res) => {
           if (res.status === 401) {
-            document.cookie = "signed-in=; Path=/; Max-Age=0";
-            forgetCookbook();
-            showSignedOut("Sign in again");
+            sessionEnded((await res.json().catch(() => null))?.error);
             return null;
           }
           if (!res.ok) return null;
           const { name, role, canEdit } = await res.json();
+          // The session ended while this was on its way.
+          if (out) return null;
           showSignedIn(`Signed in as ${name}.${role === "owner" && !canEdit ? " This account can't edit this site." : ""}`);
           return { name, role, canEdit };
         }).catch(() => null);
@@ -280,5 +303,5 @@ window.SSS = (() => {
     return { steps, differs };
   }
 
-  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, forgetDevice, onCookbookGone, cookbookId, isCookbookId, recipeHref, forgetCookbook };
+  return { CATEGORIES, esc, fmtMinutes, totalMinutes, getJSON, toGroups, stepOrder, signedIn, me, onSignOut, forgetDevice, onCookbookGone, cookbookId, isCookbookId, recipeHref, forgetCookbook, sessionEnded };
 })();

@@ -82,6 +82,18 @@ test("a save refused for the day's limit says so, and the change is kept for tom
   await expect(preview(page).getByRole("heading", { level: 1 })).toHaveText("Daiquiri, My Way");
 });
 
+test("a session that has ended sends a member back to Google to sign in, coming back here, and keeps the change", async ({ page, baseURL }) => {
+  await openMine(page, baseURL);
+  await page.route("**/api/cookbook/save", (route) => route.fulfill({ status: 401, json: { error: "Sign in first." } }));
+  await retitle(page, "My Daiquiri", "Daiquiri, My Way");
+  await page.getByRole("button", { name: "Save" }).click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Your changes are kept in this browser.");
+  await expect(alert.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", "/api/signin?provider=google&return=%2Fedit.html%3Fmine%3Ddaiquiri");
+  const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("sss:draft:mine:daiquiri")));
+  expect(draft.recipe.title).toBe("Daiquiri, My Way");
+});
+
 test("the linked-recipe picker offers only the member's cookbook", async ({ page, baseURL }) => {
   await openMine(page, baseURL);
   await page.getByText("Details", { exact: true }).click();
