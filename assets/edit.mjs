@@ -104,6 +104,11 @@ function gate(title, text) {
   root.innerHTML = `<h1>${esc(title)}</h1><p class="lede">${esc(text)}</p>`;
 }
 
+// The session has ended: the footer has the ways back in.
+const gateAgain = () => gate("Sign in again", "Your sign-in has run out. Sign in again to edit.");
+// A recipe or its list couldn't be fetched: because the session has ended, or for `text`'s reason.
+const gateFailed = (failed, title, text) => (failed?.cause === 401 ? gateAgain() : gate(title, text));
+
 // "out", "stale" (the sign-in has run out), "no-access", "owner" or "member".
 async function signedIn() {
   // The readable hint cookie says a sign-in happened; /api/me says whether it still holds.
@@ -1654,7 +1659,7 @@ root.addEventListener("toggle", (e) => {
 (async () => {
   const who = await signedIn();
   if (who === "out") return gate("Sign in to edit", "Sign in to edit the recipes in your cookbook, or the site's own if you're its owner.");
-  if (who === "stale") return gate("Sign in again", "Your sign-in has run out. Sign in again to edit.");
+  if (who === "stale") return gateAgain();
   if (who === "no-access") return gate("This account can't edit this site", "Only the site's owner can edit its recipes.");
   store = storeFor(who);
   if (fresh) return startNew();
@@ -1669,10 +1674,10 @@ root.addEventListener("toggle", (e) => {
     // The recipe as it is now (on main, which the site may not be showing yet,
     // or in the member's cookbook).
     [loaded, vocab, index] = await Promise.all([store.open(slug), getJSON("recipes/vocabulary.json"), store.index()]);
-  } catch {
-    return gate("Couldn't open the recipe", store.unreachable);
+  } catch (failed) {
+    return gateFailed(failed, "Couldn't open the recipe", store.unreachable);
   }
-  if (loaded.status === 401) return gate("Sign in again", "Your sign-in has run out. Sign in again to edit.");
+  if (loaded.status === 401) return gateAgain();
   if (loaded.status === 404) return gate("Recipe not found", "There's no recipe to edit at this address.");
   ({ recipe: original, version } = loaded);
   // (A new recipe starts in startNew, below.)
@@ -1692,8 +1697,8 @@ async function startNew() {
   if (!kept) return chooseStart();
   try {
     [vocab, index] = await Promise.all([getJSON("recipes/vocabulary.json"), store.index()]);
-  } catch {
-    return gate("Couldn't open the recipe", "Check your connection, then reload to try again.");
+  } catch (failed) {
+    return gateFailed(failed, "Couldn't open the recipe", "Check your connection, then reload to try again.");
   }
   const { recipe: r, ...rest } = kept.state;
   // (A recipe from scratch starts in startScratch, below.)
@@ -1709,8 +1714,8 @@ async function startNew() {
 async function startScratch() {
   try {
     [vocab, index] = await Promise.all([getJSON("recipes/vocabulary.json"), store.index()]);
-  } catch {
-    return gate("Couldn't open the editor", "Check your connection, then reload to try again.");
+  } catch (failed) {
+    return gateFailed(failed, "Couldn't open the editor", "Check your connection, then reload to try again.");
   }
   original = M.blankRecipe(scratch);
   recipe = structuredClone(original);

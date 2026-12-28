@@ -56,6 +56,7 @@ export function startImport({ show, titles }) {
       }
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) {
+        window.SSS.sessionEnded(body.error);
         say("Sign in to get a recipe from a website (“Sign in” is at the bottom of the page). Or copy the recipe's text from the site and paste it below.");
         return;
       }

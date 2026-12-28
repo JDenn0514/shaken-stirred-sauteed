@@ -24,8 +24,9 @@ export const SIGN_IN = "Sign in to open the recipes in your cookbook.";
 
 // The Worker answered 401: the session has ended (run out, or taken off the
 // invite list), and it has cleared the hint cookie. That's a sign-out too, so
-// what's kept about the cookbook's recipes is forgotten.
-const ended = () => window.SSS.forgetCookbook();
+// what's kept about the cookbook's recipes is forgotten, and the footer offers
+// the ways back in.
+const ended = () => window.SSS.sessionEnded();
 
 // The recipes to list, for `book` ("mine" or "jacob", from the page's URL):
 // { member, book, recipes, note }. `member` is whether a member is signed in,

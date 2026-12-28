@@ -15,7 +15,7 @@
 //
 // The editor draws and checks the recipe the same way for both.
 
-const { esc, getJSON } = window.SSS;
+const { esc, getJSON, sessionEnded } = window.SSS;
 
 const KEPT = "Your changes are kept in this browser.";
 
@@ -29,7 +29,10 @@ async function send(path, body) {
   }
   const answer = await res.json().catch(() => ({}));
   if (res.ok) return answer;
-  if (res.status === 401) return { error: `Your sign-in has run out. ${KEPT}`, signIn: true };
+  if (res.status === 401) {
+    sessionEnded(answer.error);
+    return { error: `Your sign-in has run out. ${KEPT}`, signIn: true };
+  }
   return { error: answer.error || `Something went wrong (${res.status}). ${KEPT}`, problems: answer.problems };
 }
 
@@ -37,6 +40,7 @@ async function send(path, body) {
 // (401 signed out, 404 not there). Throws when it can't be reached.
 async function open(path, versionOf) {
   const res = await fetch(path, { cache: "no-store", credentials: "same-origin" });
+  if (res.status === 401) sessionEnded((await res.json().catch(() => null))?.error);
   if (res.status === 401 || res.status === 404) return { status: res.status };
   if (!res.ok) throw new Error(res.status);
   const body = await res.json();
@@ -79,7 +83,8 @@ const COOKBOOK = {
   // A member's cookbook is kept in memory only, like the pages' (recipe-source.mjs).
   index: async () => {
     const res = await fetch("/api/cookbook", { cache: "no-store", credentials: "same-origin" });
-    if (!res.ok) throw new Error(res.status);
+    if (res.status === 401) sessionEnded();
+    if (!res.ok) throw new Error(res.status, { cause: res.status });
     return res.json();
   },
   save: async (slug, recipe, version) => {

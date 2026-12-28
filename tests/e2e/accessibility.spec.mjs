@@ -514,11 +514,13 @@ const PAGES = [
   }, null, editor],
 ];
 
-// Signed in: the hint cookie the Worker sets (/api/ is faked by the fixture),
+// Signed in: the hint cookie the Worker sets, and no cookbook, as the owner
+// (the rest of /api/ is faked by the fixture),
 // then anything else the page needs faked.
 function signedIn(more = () => {}) {
   return async (page) => {
     await page.context().addCookies([{ name: "signed-in", value: "1", url: test.info().project.use.baseURL }]);
+    await page.route("**/api/cookbook", (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
     await more(page);
   };
 }
