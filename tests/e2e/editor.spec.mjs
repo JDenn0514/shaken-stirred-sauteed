@@ -961,7 +961,7 @@ test.describe("a step's lineup settings", () => {
     await page.keyboard.press("Tab");
     await expect(fold.getByLabel("Prep")).toBeFocused();
     await expect(fold.getByLabel("Hands-on time")).toHaveValue("5 min");
-    await expect.poll(async () => (await draftOf(page, "garlic-bread")).steps[0].hands).toBe("5 min");
+    await expect.poll(async () => (await draftOf(page, "garlic-bread"))?.steps[0].hands).toBe("5 min");
 
     const d = await details(page);
     await d.getByLabel("Source", { exact: true }).fill("Aunt May");
@@ -995,6 +995,29 @@ test.describe("a step's lineup settings", () => {
 
     await fold.getByRole("checkbox", { name: NO_WAIT }).uncheck();
     expect(await draftOf(page, "garlic-bread")).toBeUndefined();
+  });
+
+  // The browser says a fold has opened a moment after it opens, and a redraw
+  // can come first. Both clicks go in one go here, so it always does.
+  test("a fold just opened stays open when the next change redraws the page", async ({ page, baseURL }) => {
+    await openEditor(page, baseURL, "garlic-bread");
+    await preview(page).getByRole("button", { name: "Edit step 3" }).press("Enter");
+    const fold = page.getByRole("group", { name: "For the lineup" });
+    await fold.evaluate((d) => {
+      d.querySelector("summary").click();
+      d.querySelector('input[type="checkbox"][data-field="wait"]').click();
+    });
+    await expect(page.getByLabel("Wait", { exact: true })).toHaveAttribute("placeholder", "Doesn't wait");
+    await expect(fold.getByRole("checkbox", { name: "It doesn't wait" })).toBeVisible();
+  });
+
+  test("clicking a fold straight after typing in a field opens it, and keeps what was typed", async ({ page, baseURL }) => {
+    await openEditor(page, baseURL, "garlic-bread");
+    const fold = await lineup(page, 1);
+    await fold.getByLabel("Hands-on time").fill("5 min");
+    await page.getByText("Details", { exact: true }).click();
+    await expect(page.locator("details.edit-details").getByLabel("Source", { exact: true })).toBeVisible();
+    await expect(fold.getByLabel("Hands-on time")).toHaveValue("5 min");
   });
 
   test("typing a wait into a step that doesn't wait takes It doesn't wait away", async ({ page, baseURL }) => {
@@ -1549,6 +1572,14 @@ test.describe("motion", () => {
     });
   });
   const moved = (page) => page.evaluate(() => window.moved);
+  // Opens a step and lets its fade start, then watches from there: the fade
+  // starts a moment after the click, and would count as the next motion.
+  const openThenWatch = async (page, n, text) => {
+    await watchMotion(page);
+    await preview(page).getByRole("button", { name: `Edit step ${n}` }).click();
+    await expect.poll(() => moved(page)).toEqual([[text, "fades in"]]);
+    await page.evaluate(() => { window.moved = []; });
+  };
   // What started moving in the next 400ms: longer than any of the motions takes to start.
   const movedSoon = async (page) => { await page.waitForTimeout(400); return moved(page); };
 
@@ -1565,8 +1596,7 @@ test.describe("motion", () => {
 
   test("a moved line flashes, and only that line", async ({ page, baseURL }) => {
     await openEditor(page, baseURL, "pork-carnitas");
-    await preview(page).getByRole("button", { name: "Edit step 1" }).click();
-    await watchMotion(page);
+    await openThenWatch(page, 1, "Season the pork.");
     await page.getByRole("button", { name: "Move down", exact: true }).click();
     await expect.poll(() => moved(page)).toEqual([["Season the pork.", "flashes"]]);
     expect(await movedSoon(page)).toEqual([["Season the pork.", "flashes"]]);
@@ -1574,8 +1604,7 @@ test.describe("motion", () => {
 
   test("an added line flashes, from the open line or the list", async ({ page, baseURL }) => {
     await openEditor(page, baseURL, "pork-carnitas");
-    await preview(page).getByRole("button", { name: "Edit step 1" }).click();
-    await watchMotion(page);
+    await openThenWatch(page, 1, "Season the pork.");
     await page.getByRole("button", { name: "Add a step after this" }).click();
     await expect.poll(() => moved(page)).toEqual([["", "flashes"]]);
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -1586,10 +1615,9 @@ test.describe("motion", () => {
 
   test("a split step flashes its first half, and a joined one flashes", async ({ page, baseURL }) => {
     await openEditor(page, baseURL, "pork-carnitas");
-    await preview(page).getByRole("button", { name: "Edit step 1" }).click();
+    await openThenWatch(page, 1, "Season the pork.");
     // The step opens with the cursor at the end; step back over "the pork.".
     for (let k = 0; k < "the pork.".length; k++) await page.getByLabel("Step", { exact: true }).press("ArrowLeft");
-    await watchMotion(page);
     await page.getByRole("button", { name: "Split here" }).click();
     await expect.poll(() => moved(page)).toEqual([[expect.stringMatching(/^Season/), "flashes"]]);
     await page.evaluate(() => { window.moved = []; });
@@ -1603,8 +1631,7 @@ test.describe("motion", () => {
 
   test("Remove flashes the line that takes its place, and Undo the line it brings back", async ({ page, baseURL }) => {
     await openEditor(page, baseURL, "pork-carnitas");
-    await preview(page).getByRole("button", { name: "Edit step 3" }).click();
-    await watchMotion(page);
+    await openThenWatch(page, 3, "Shred the pork.");
     await page.getByRole("button", { name: "Remove" }).click();
     await expect.poll(() => moved(page)).toEqual([["Crisp it in a hot pan.", "flashes"]]);
     await page.evaluate(() => { window.moved = []; });

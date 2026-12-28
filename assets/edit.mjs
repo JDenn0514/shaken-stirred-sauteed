@@ -1361,6 +1361,9 @@ root.addEventListener("keydown", (e) => {
 });
 
 root.addEventListener("click", (e) => {
+  // Before anything redraws: the click is about to open or close this fold.
+  const fold = e.target.closest("summary")?.parentElement;
+  if (fold) keepFold(fold, !fold.open);
   finishPending();
   if (e.target.closest(".edit-preview a[href], .edit-card a[href]")) return e.preventDefault();
   const b = e.target.closest("button[data-act]");
@@ -1648,11 +1651,16 @@ function onChange(t) {
   }
 }
 
-root.addEventListener("toggle", (e) => {
-  if (e.target.matches?.("details.edit-details")) detailsOpen = e.target.open;
-  if (e.target.matches?.("details.edit-checks")) checksOpen = e.target.open;
-  if (e.target.matches?.("details.edit-lineup")) lineupOpen = e.target.open;
-}, true);
+// Which folds are open, for the next draw. The browser's "toggle" event comes
+// a moment after a fold opens, and never reaches here if a redraw has replaced
+// the fold by then, so a click on one is noted as it happens (the click
+// listener above). "toggle" covers what isn't a click, such as Find in page.
+function keepFold(fold, open) {
+  if (fold.matches("details.edit-details")) detailsOpen = open;
+  if (fold.matches("details.edit-checks")) checksOpen = open;
+  if (fold.matches("details.edit-lineup")) lineupOpen = open;
+}
+root.addEventListener("toggle", (e) => keepFold(e.target, e.target.open), true);
 
 // --- Start --------------------------------------------------------------------------------------
 
