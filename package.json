@@ -23,7 +23,7 @@
     "@playwright/test": "^1.65.0",
     "fast-check": "^4.10.2",
     "oxlint": "^1.93.0",
-    "wrangler": "4.168.0"
+    "wrangler": "4.169.0"
   },
   "engines": {
     "node": ">=22.18"
