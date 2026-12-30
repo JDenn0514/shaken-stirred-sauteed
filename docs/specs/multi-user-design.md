@@ -184,7 +184,10 @@ It's an **invite-only beta**, built to the standard a public launch needs: limit
 - A limit that's reached answers 429 with which limit and when it resets. D1's own "daily limit exceeded" error is turned into the same answer, never a 500: it's caught before the Worker's top-level `catch`, which today turns every error into 500 "Sign-in isn't working" and restarts Better Auth.
 - `/api/fetch` stays signed-in only and gains the per-member daily limit. The owner has no limits.
 - The "Tidy up with AI" step isn't built yet. When it is, it gets the per-member daily limit from the start.
-- **CPU time:** the free plan allows 10 ms of CPU per request. Saving and Add to my cookbook run the recipe checker, so the build checks the CPU time of a real save of the largest real recipe, and of a copy with links, before launch.
+- **CPU time:** the free plan allows 10 ms of CPU per request. Saving and Add to my cookbook run the recipe checker, so the build checks the CPU time of a real save of the largest real recipe, and of a copy with links, before launch. Most of a request's CPU time went on Better Auth and on each trip to D1, not on the recipe, so:
+  - Who's signed in is answered by one query (`quickLook` in `worker/src/auth.ts`), which only ever says yes. Everything else (no session, one that has run out or is due to be renewed, someone taken off a list) is Better Auth's to decide.
+  - A save, delete or copy counts against the daily limit and reads the cookbook in one trip, and a copy reads only the cookbook's names, not its recipes' index entries. `worker/test/quick-look.test.ts` counts the trips.
+  - What a fresh copy of the Worker does once (setting up Better Auth, the first sort and the first run of the checker) is done as it loads (`worker/src/warm-up.ts`), under Cloudflare's 1-second startup limit instead.
 
 ### Limits (starting values, kept in one place in the Worker's config)
 

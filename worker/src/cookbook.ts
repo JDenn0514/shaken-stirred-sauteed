@@ -23,8 +23,14 @@ export const isCookbookAction = (name: unknown): name is CookbookAction => (COOK
 // way. A copy made by Add to my cookbook also has the public recipe it was
 // copied from (copiedFrom), so a public recipe's page can say it's added.
 export async function listCookbook(env: Env, userId: string): Promise<IndexEntry[]> {
-  const { results } = await env.DB.prepare(`select "entry", "copiedFrom" from "recipe" where "userId" = ?`).bind(userId).all<{ entry: string; copiedFrom: string | null }>();
-  return results.map((row) => ({ ...JSON.parse(row.entry), ...(row.copiedFrom ? { copiedFrom: row.copiedFrom } : {}) }) as IndexEntry).sort(checks.byTitle);
+  return indexOf((await readEntries(env, userId).all<EntryRow>()).results);
+}
+
+// The query behind it, and the index made from its rows.
+export type EntryRow = { entry: string; copiedFrom: string | null };
+export const readEntries = (env: Env, userId: string) => env.DB.prepare(`select "entry", "copiedFrom" from "recipe" where "userId" = ?`).bind(userId);
+function indexOf(rows: EntryRow[]): IndexEntry[] {
+  return rows.map((row) => ({ ...JSON.parse(row.entry), ...(row.copiedFrom ? { copiedFrom: row.copiedFrom } : {}) }) as IndexEntry).sort(checks.byTitle);
 }
 
 // One of a member's recipes, with its version (which goes up on every save),
@@ -61,10 +67,12 @@ const taken = (slug: string) => `There's already a recipe called “${slug}” i
 // recipe it links to is still there, so a delete at the same moment can't
 // leave it with a broken link (the delete has the same guard the other way).
 // If such a delete got in first, it's checked once more, which says so.
-export async function saveToCookbook(env: Env, userId: string, change: { slug: string; recipe: Recipe; version?: number }): Promise<{ slug: string; title: unknown; version: number }> {
+// `rows` is their cookbook as just read (readEntries), for the first try.
+export async function saveToCookbook(env: Env, userId: string, change: { slug: string; recipe: Recipe; version?: number }, rows?: EntryRow[]): Promise<{ slug: string; title: unknown; version: number }> {
   const { slug, recipe, version } = change;
   return twice(async () => {
-    const index = await listCookbook(env, userId);
+    const index = rows ? indexOf(rows) : await listCookbook(env, userId);
+    rows = undefined;
     // A new recipe needs room in the cookbook (LIMITS.recipes); an edit doesn't.
     if (version === undefined && index.length >= LIMITS.recipes) throw reached("recipes");
     const { problems, patched } = checkSave(slug, recipe, vocab, index);
@@ -93,14 +101,16 @@ export async function saveToCookbook(env: Env, userId: string, change: { slug: s
 }
 
 // Deletes one of a member's recipes: { slug, version }. Refused while another
-// of their recipes links to it, so nothing of theirs is left with a broken link.
-export async function deleteFromCookbook(env: Env, userId: string, change: { slug: string; version: number }): Promise<{ slug: string; title: string }> {
+// of their recipes links to it, so nothing of theirs is left with a broken link. `rows` as for a save.
+export async function deleteFromCookbook(env: Env, userId: string, change: { slug: string; version: number }, rows?: EntryRow[]): Promise<{ slug: string; title: string }> {
   const { slug, version } = change;
   return twice(async () => {
     const found = await openRecipe(env, userId, slug);
     if (!found) throw new Refusal(404, NOT_FOUND);
     if (found.version !== version) throw new Refusal(409, CHANGED);
-    const usedBy = checks.linkedFrom(await listCookbook(env, userId), slug).filter((l) => l.slug !== slug);
+    const index = rows ? indexOf(rows) : await listCookbook(env, userId);
+    rows = undefined;
+    const usedBy = checks.linkedFrom(index, slug).filter((l) => l.slug !== slug);
     if (usedBy.length) {
       const says = usedBy.map((l) => `${l.title} uses this recipe for its "${l.item}"`);
       throw new Refusal(409, `${says.join("; ")}. Take ${usedBy.length === 1 ? "that link" : "those links"} out first.`, { usedBy });
@@ -120,16 +130,23 @@ export async function deleteFromCookbook(env: Env, userId: string, change: { slu
 // Add to my cookbook (ADR 0002): a copy of one of Jacob's public recipes, and
 // of the recipes it links to, read from the site's own files (env.ASSETS),
 // never from the request. All of them are written in one statement, so
-// either every one is copied or none is.
-export async function addToCookbook(env: Env, userId: string, slug: string): Promise<{ slug: string; title: string; added: boolean }> {
-  return twice(() => addOnce(env, userId, slug), "Your cookbook changed while this was being added. Try again.");
+// either every one is copied or none is. `rows` is the names in their cookbook
+// as just read (readNames), for the first try.
+export async function addToCookbook(env: Env, userId: string, slug: string, rows?: NameRow[]): Promise<{ slug: string; title: string; added: boolean }> {
+  return twice(async () => {
+    const book = rows ?? (await readNames(env, userId).all<NameRow>()).results;
+    rows = undefined;
+    return addOnce(env, userId, slug, book);
+  }, "Your cookbook changed while this was being added. Try again.");
 }
 
 // One try at Add to my cookbook: null when the cookbook changed while it was
-// being read and written, to be tried once more.
-async function addOnce(env: Env, userId: string, slug: string): Promise<{ slug: string; title: string; added: boolean } | null> {
+// being read and written, to be tried once more. It needs only the names in the
+// cookbook, never its entries, so a copy costs the same in a cookbook of 500
+// recipes as in an empty one (CPU time, docs/specs/multi-user-design.md).
+async function addOnce(env: Env, userId: string, slug: string, book: NameRow[]): Promise<{ slug: string; title: string; added: boolean } | null> {
   // Already added: its copy, whatever it's called now.
-  const copied = await copiesOf(env, userId);
+  const copied = new Map(book.flatMap((r) => (r.copiedFrom ? [[r.copiedFrom, r.slug] as const] : [])));
   const already = copied.get(slug);
   if (already) {
     const copy = await openRecipe(env, userId, already);
@@ -139,14 +156,13 @@ async function addOnce(env: Env, userId: string, slug: string): Promise<{ slug: 
   }
   const found = await publicRecipes(env, slug, copied);
   if (!found.size) throw new Refusal(404, "There's no recipe of Jacob's with that name.");
-  let index = await listCookbook(env, userId);
   // All or nothing: room for every copy, or none is made.
-  if (index.length + found.size > LIMITS.recipes) throw reached("recipes");
+  if (book.length + found.size > LIMITS.recipes) throw reached("recipes");
   // Each copy keeps its public recipe's name, unless another recipe of the
   // member's has it: then the first free numbered one ("ragu-2") that no
   // other recipe being copied is called. Links follow, to new copies and old.
   const named = new Map(copied);
-  const used = new Set(index.map((e) => e.slug));
+  const used = new Set(book.map((r) => r.slug));
   for (const from of found.keys()) {
     let to = from;
     for (let n = 2; used.has(to) || (to !== from && found.has(to)); n++) to = `${from}-${n}`;
@@ -156,6 +172,11 @@ async function addOnce(env: Env, userId: string, slug: string): Promise<{ slug: 
   const copies = [...found].map(([from, recipe]) => ({
     from, slug: named.get(from)!, recipe: checks.relinked(credited(env, from, recipe), (to) => named.get(to) ?? to),
   }));
+  // The old copies the new ones link to. Nothing else in the cookbook can
+  // matter to the check: none of it can link to a copy that isn't made yet.
+  const linked = new Set(copies.flatMap((c) => checks.linksOf(c.recipe)));
+  const old = [...copied].filter(([from, to]) => linked.has(to) && !found.has(from)).map(([from, to]) => ({ slug: to, from }));
+  let index = old.map((o) => ({ slug: o.slug, title: o.slug, links: [] }) as unknown as IndexEntry);
   // Each checked as a save is, children first, so its links are there.
   const rows = [];
   for (const copy of copies) {
@@ -169,9 +190,7 @@ async function addOnce(env: Env, userId: string, slug: string): Promise<{ slug: 
   // and every old copy linked to is still there and still that copy, should another request have
   // got in since the cookbook was read. SQLite works out the rows to insert
   // before inserting any, so these see the cookbook as it was.
-  // The old copies the new ones link to, each still the copy of that public recipe.
-  const linked = new Set(copies.flatMap((c) => checks.linksOf(c.recipe)));
-  const reused = JSON.stringify([...copied].filter(([from, to]) => linked.has(to) && !found.has(from)).map(([from, to]) => ({ slug: to, from })));
+  const reused = JSON.stringify(old);
   const now = new Date().toISOString();
   const written = await env.DB.prepare(`insert into "recipe" ("userId", "slug", "recipe", "entry", "version", "copiedFrom", "createdAt", "updatedAt")
     select ?1, json_extract("value", '$.slug'), json_extract("value", '$.recipe'), json_extract("value", '$.entry'), 1, json_extract("value", '$.from'), ?3, ?3 from json_each(?2)
@@ -188,12 +207,10 @@ async function addOnce(env: Env, userId: string, slug: string): Promise<{ slug: 
   return { slug: asked.slug, title: String(asked.recipe.title), added: true };
 }
 
-// The member's copies of public recipes: the public recipe's slug -> the copy's.
-async function copiesOf(env: Env, userId: string): Promise<Map<string, string>> {
-  const { results } = await env.DB.prepare(`select "slug", "copiedFrom" from "recipe" where "userId" = ? and "copiedFrom" is not null`)
-    .bind(userId).all<{ slug: string; copiedFrom: string }>();
-  return new Map(results.map((r) => [r.copiedFrom, r.slug]));
-}
+// What each recipe in a member's cookbook is called, and the public recipe
+// it's a copy of, if it is one.
+export type NameRow = { slug: string; copiedFrom: string | null };
+export const readNames = (env: Env, userId: string) => env.DB.prepare(`select "slug", "copiedFrom" from "recipe" where "userId" = ?`).bind(userId);
 
 // A public recipe and every public recipe it links to, however deep, each
 // once, as the site serves them: slug -> recipe, those it links to before
